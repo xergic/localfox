@@ -35,6 +35,21 @@ struct ServiceDetailPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             header
+            actions
+            if case let .running(pid, port, family) = status {
+                HStack(spacing: 0) {
+                    metric("State", status.title, tint: status.tint)
+                    CardDivider()
+                    metric("Proxying", "\(family.loopbackHost):\(port)")
+                    if let pid {
+                        CardDivider()
+                        metric("PID", String(pid))
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 12)
+                .background(CardBackground())
+            }
             HStack(alignment: .top, spacing: 16) {
                 DetailCard(title: "Configuration") {
                     VStack(alignment: .leading, spacing: 8) {
@@ -42,32 +57,29 @@ struct ServiceDetailPane: View {
                         case .command:
                             LabeledRow(label: "Framework", value: service.framework.displayName, valueFont: .lfDetail)
                             CardDivider()
+                            if let version = state.version(for: service) {
+                                LabeledRow(label: "Version", value: version)
+                                CardDivider()
+                            }
                             LabeledRow(label: "Command", value: service.command)
-                            CardDivider()
                         case .portRoute:
                             LabeledRow(label: "Kind", value: "Port route", valueFont: .lfDetail)
-                            CardDivider()
                         }
                         if let directory = service.directory {
-                            LabeledRow(label: "Directory", value: directory.path)
                             CardDivider()
+                            LabeledRow(label: "Directory", value: directory.path)
                         }
-                        LabeledRow(label: "Port", value: portDescription, valueFont: .lfDetail)
                     }
                 }
-                DetailCard(title: "Status") {
+                DetailCard(title: "Routing") {
                     VStack(alignment: .leading, spacing: 8) {
-                        LabeledRow(label: "State", value: status.title, valueFont: .lfDetail, tint: status.tint)
-                        CardDivider()
-                        LabeledRow(label: "Domain", value: service.domain.value)
-                        if case let .running(pid, port, family) = status {
-                            if let pid {
-                                CardDivider()
-                                LabeledRow(label: "PID", value: String(pid))
-                            }
+                        if !status.isRunning {
+                            LabeledRow(label: "State", value: status.title, valueFont: .lfDetail, tint: status.tint)
                             CardDivider()
-                            LabeledRow(label: "Proxying", value: "\(family.loopbackHost):\(port)")
                         }
+                        LabeledRow(label: "Domain", value: service.domain.value)
+                        CardDivider()
+                        LabeledRow(label: "Port", value: portDescription, valueFont: .lfDetail)
                         if tunnel != .off {
                             CardDivider()
                             publicRow
@@ -204,13 +216,26 @@ struct ServiceDetailPane: View {
         }
     }
 
+    private func metric(_ label: String, _ value: String, tint: Color = Theme.primaryText) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.lfCaption).foregroundStyle(Theme.secondaryText)
+            Text(value)
+                .font(.system(size: 16, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .textSelection(.enabled)
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private var header: some View {
         HStack(spacing: 10) {
             ServiceIconView(type: service.framework, isPortRoute: service.kind == .portRoute, size: Theme.Metrics.detailIcon)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(service.name)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(Theme.primaryText)
                     TintedBadge(text: "Project: \(project.name)", tint: Theme.secondaryText, fixesSize: false)
                     if let worktreeLabel {
@@ -224,23 +249,27 @@ struct ServiceDetailPane: View {
             }
             Spacer(minLength: 12)
 
-            if status.canStop {
-                ActionButton(title: "Stop", symbol: "stop.fill", tint: Theme.danger) {
-                    Task { await state.stop(service) }
-                }
-                if status.isActive, !state.isAdopted(service) {
-                    ActionButton(title: "Restart", symbol: "arrow.clockwise") {
-                        Task { await state.restart(service) }
-                    }
-                }
-            } else if status.canStart {
+            LastResponsePill(service: service)
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if status.canStart {
                 ActionButton(title: "Start", symbol: "play.fill", isPrimary: true) {
                     Task { await state.start(service) }
                 }
             }
-
             if let url = state.url(for: service) {
                 ActionButton(title: "Open", symbol: "globe", isPrimary: status.isRunning) { NSWorkspace.shared.open(url) }
+            }
+            if let url = service.url {
+                ActionButton(title: "Copy URL", symbol: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
+            }
+            if status.canStop, status.isActive, !state.isAdopted(service) {
+                ActionButton(title: "Restart", symbol: "arrow.clockwise") {
+                    Task { await state.restart(service) }
+                }
             }
 
             // Only while running: a tunnel needs the discovered port, and under
@@ -271,6 +300,12 @@ struct ServiceDetailPane: View {
                         requestShare(.quick)
                     }
                     .disabled(tunnel.isTransitioning)
+                }
+            }
+            Spacer(minLength: 8)
+            if status.canStop {
+                ActionButton(title: "Stop", symbol: "stop.fill", tint: Theme.danger) {
+                    Task { await state.stop(service) }
                 }
             }
         }

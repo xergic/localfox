@@ -64,6 +64,7 @@ struct MenuView: View {
                 await state.refreshLastResponses()
             }
         }
+        .task(id: state.versionDirectories) { await state.refreshVersions() }
         .onDisappear { query = "" }
         .onChange(of: query) { keyboardSelectionID = nil }
     }
@@ -232,45 +233,81 @@ struct MenuView: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            FooterButton(title: "Localfox") {
+            FooterButton(title: "Dashboard", symbol: "sidebar.left", tint: Theme.accentText) {
                 WindowPresenter.showDashboard(openWindow)
             }
-            FooterButton(title: "Settings…") {
-                // Requested before the window has laid out, which is why the flag
-                // lives on `AppState` rather than in the dashboard's own state.
-                WindowPresenter.showDashboard(openWindow)
+            Spacer()
+            FooterButton(title: "Preferences…", symbol: "slider.horizontal.3") {
                 state.presentsPreferences = true
+                WindowPresenter.showDashboard(openWindow)
             }
-            Spacer(minLength: 0)
-            Text(AppInfo.versionLabel)
-                .font(.lfVersion)
-                .foregroundStyle(Theme.tertiaryText)
-            FooterButton(title: "Quit", shortcut: "⌘Q") { NSApplication.shared.terminate(nil) }
-                .keyboardShortcut("q")
+            // ImageRenderer cannot draw the native menu control.
+            if scrolls {
+                moreActions
+            } else {
+                moreLabel
+            }
         }
         .padding(.horizontal, Theme.Metrics.contentInset)
-        .padding(.vertical, 5)
+        .padding(.vertical, 8)
         .background(Theme.toolbarBackground)
+    }
+
+    private var moreLabel: some View {
+        Image(systemName: "ellipsis")
+            .foregroundStyle(Theme.secondaryText)
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
+    }
+
+    private var moreActions: some View {
+        let targets = state.allServices.filter {
+            $0.kind == .command && state.status(of: $0).canStop && !state.isAdopted($0)
+        }
+        return Menu {
+            Button("About Localfox  " + AppInfo.versionLabel) {
+                NSApplication.shared.orderFrontStandardAboutPanel(nil)
+            }
+            if targets.count > 1 {
+                Divider()
+                // Confirm inside the menu. A modal alert would dismiss the popover.
+                Menu("Stop All Managed Servers…") {
+                    Button("Stop \(targets.count) Services", role: .destructive) {
+                        Task { await state.stopAll(targets) }
+                    }
+                }
+            }
+            Divider()
+            Button("Quit Localfox") { NSApplication.shared.terminate(nil) }
+                .keyboardShortcut("q")
+        } label: {
+            moreLabel
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(Theme.secondaryText)
+        .accessibilityLabel("More actions")
+        .help("More actions")
     }
 }
 
 private struct FooterButton: View {
     let title: String
-    var shortcut: String?
+    let symbol: String
+    var tint: Color = Theme.secondaryText
     let action: () -> Void
 
     @State private var isHovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
                 Text(title)
-                    .foregroundStyle(isHovering ? Theme.primaryText : Theme.secondaryText)
-                if let shortcut {
-                    Text(shortcut).foregroundStyle(Theme.tertiaryText)
-                }
             }
-            .font(.lfCaption)
+            .foregroundStyle(isHovering ? Theme.primaryText : tint)
+            .font(.system(size: 12, weight: .medium))
             .frame(minHeight: 24)
             .contentShape(Rectangle())
         }
@@ -377,12 +414,15 @@ struct ProjectSection: View {
             }
         }
         .sheet(isPresented: $isEditing) {
-            EditProjectSheet(project: project).environment(state).allowsAppTermination()
+            // A search result may contain only part of the project.
+            if let original = state.projects.first(where: { $0.id == project.id }) {
+                EditProjectSheet(project: original).environment(state).allowsAppTermination()
+            }
         }
         .alert("Remove \(project.name)?", isPresented: $isConfirmingRemove) {
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) {
-                if let selected = selection?.wrappedValue, project.service(id: selected) != nil {
+                if let selected = selection?.wrappedValue, state.project(owning: selected)?.id == project.id {
                     selection?.wrappedValue = nil
                 }
                 Task { await state.remove(projectID: project.id) }
@@ -437,9 +477,6 @@ struct ProjectSection: View {
     }
 }
 
-/// Rows flat on the surface with a hairline between neighbours, never above the
-/// first. A row draws no card of its own, so this is the only thing that tells
-/// two rows apart at rest.
 struct RowList<Item: Identifiable, Row: View>: View {
     let items: [Item]
     @ViewBuilder let row: (Item) -> Row
@@ -450,16 +487,8 @@ struct RowList<Item: Identifiable, Row: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(items) { item in
-                if item.id != items.first?.id {
-                    Rectangle()
-                        .fill(Theme.separator)
-                        .frame(height: 1)
-                        .padding(.horizontal, Theme.Metrics.listRowPaddingH)
-                }
-                row(item)
-            }
+        VStack(spacing: 1) {
+            ForEach(items) { item in row(item) }
         }
     }
 }

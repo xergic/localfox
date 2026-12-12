@@ -2,6 +2,18 @@
 
 Notable changes to Localfox. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.6.4] - 2026-12-12
+
+### Added
+
+- Search services, domains and ports from the dashboard sidebar.
+- Project versions appear beside service names when available. Turn them off in Preferences > Appearance.
+
+### Changed
+
+- The menu footer keeps Dashboard and Preferences visible. More contains About, Quit and a confirmation submenu to stop managed servers.
+- The dashboard puts service actions, the last HTTP status, the upstream address and the process ID above configuration and routing details.
+
 ## [1.6.3] - 2026-11-26
 
 ### Added

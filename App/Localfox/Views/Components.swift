@@ -200,15 +200,16 @@ struct TintedBadge: View {
 /// A service's port while it runs, its state otherwise, as plain text.
 struct PortPill: View {
     let status: ServiceStatus
+    var isSelected = false
 
     var body: some View {
         Group {
             if let port = status.port {
                 HStack(spacing: 3) {
-                    Text(":").foregroundStyle(Theme.tertiaryText)
+                    Text(":").foregroundStyle(isSelected ? Theme.accentText : Theme.tertiaryText)
                     // A port is an identifier, not a quantity. Locale grouping
                     // renders 3111 as "3 111".
-                    Text(String(port)).foregroundStyle(Theme.primaryText)
+                    Text(String(port)).foregroundStyle(isSelected ? Theme.accentText : Theme.primaryText)
                 }
                 .font(.lfPort)
             } else {
@@ -379,6 +380,11 @@ struct LabelledField: View {
     private var field: some View {
         if isSecure {
             SecureField("", text: $text)
+        } else if SnapshotRenderer.requestedPath != nil {
+            // ImageRenderer cannot render an AppKit text field.
+            Text(text)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             TextField("", text: $text)
         }

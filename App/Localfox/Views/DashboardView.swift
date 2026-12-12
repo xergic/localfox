@@ -42,6 +42,7 @@ struct DashboardContent: View {
     @Environment(AppState.self) private var state
 
     var scrolls = true
+    @State private var query = ""
     @State private var isAddingProject = false
     @State private var isAddingRoute = false
 
@@ -59,6 +60,7 @@ struct DashboardContent: View {
                 detail
             }
         }
+        .task(id: state.versionDirectories) { await state.refreshVersions() }
         .sheet(isPresented: $isAddingProject) {
             AddProjectSheet().environment(state).allowsAppTermination()
         }
@@ -128,23 +130,31 @@ struct DashboardContent: View {
                     }
                 }
             } else {
-                // scrollDisabled is not enough: ImageRenderer lays out in one
-                // pass and never draws a ScrollView's content at all, which is
-                // why the snapshot came out empty.
-                Scrollable(scrolls: scrolls) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(state.orderedProjects) { project in
-                            ProjectSection(
-                                project: project,
-                                worktrees: state.worktrees.checkouts(for: project.id),
-                                selection: $state.selectedServiceID,
-                                showsHoverActions: false,
-                                showsRemove: true,
-                                showsEdit: true
-                            )
+                SearchField(text: $query, prompt: "Search services, domains, ports", isLive: scrolls)
+                    .padding(.horizontal, Theme.Metrics.contentInset)
+                    .padding(.top, 12)
+                    .padding(.bottom, 6)
+                let sections = state.sections(matching: query)
+                if sections.isEmpty {
+                    EmptyStateView(symbol: "magnifyingglass", message: "No services match “\(query)”", hint: nil)
+                } else {
+                    Scrollable(scrolls: scrolls) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(sections, id: \.project.id) { section in
+                                ProjectSection(
+                                    project: section.project,
+                                    worktrees: section.worktrees,
+                                    selection: $state.selectedServiceID,
+                                    showsHoverActions: false,
+                                    showsRemove: true,
+                                    showsEdit: true,
+                                    opensWorktrees: !query.isEmpty
+                                )
+                            }
                         }
+                        .padding(.horizontal, Theme.Metrics.listInset)
+                        .padding(.vertical, 6)
                     }
-                    .padding(Theme.Metrics.rowPaddingH)
                 }
             }
             Spacer(minLength: 0)
@@ -382,7 +392,7 @@ struct DetailCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             if let isExpanded {
                 Button { isExpanded.wrappedValue.toggle() } label: {
                     titleRow(isOpen: isExpanded.wrappedValue)
@@ -393,13 +403,14 @@ struct DetailCard<Content: View>: View {
             }
 
             if isExpanded?.wrappedValue ?? true {
+                CardDivider()
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Theme.Metrics.cardPaddingH)
                     .padding(.vertical, Theme.Metrics.cardPaddingV)
-                    .background(CardBackground())
             }
         }
+        .background(CardBackground())
     }
 
     private func titleRow(isOpen: Bool?) -> some View {
@@ -409,7 +420,7 @@ struct DetailCard<Content: View>: View {
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(Theme.tertiaryText)
             }
-            Text(title).groupLabelStyle()
+            Text(title).font(.lfName).foregroundStyle(Theme.primaryText)
             if let isOpen {
                 Image(systemName: isOpen ? "chevron.down" : "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
@@ -417,7 +428,8 @@ struct DetailCard<Content: View>: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.leading, 2)
+        .padding(.horizontal, Theme.Metrics.cardPaddingH)
+        .padding(.vertical, Theme.Metrics.cardPaddingV)
         .contentShape(Rectangle())
     }
 }

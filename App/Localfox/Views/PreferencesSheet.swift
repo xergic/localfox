@@ -141,6 +141,13 @@ struct PreferencesSheet: View {
                 ) {
                     PreferenceCheckbox(isOn: $preferences.compactRows)
                 }
+                PreferenceDivider()
+                PreferenceRow(
+                    title: "Show versions",
+                    subtitle: "Show project versions in the menu and dashboard"
+                ) {
+                    PreferenceCheckbox(isOn: $preferences.showsVersions)
+                }
             }
         }
     }

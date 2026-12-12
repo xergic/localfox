@@ -72,7 +72,7 @@ enum Theme {
 
     /// Opaque, the accent mixed into `background`, so a selected row needs no
     /// second layer under it.
-    static let selectedRow = dynamic(dark: srgb(0.177, 0.150, 0.209), light: srgb(0.960, 0.933, 0.985))
+    static let selectedRow = dynamic(dark: srgb(0.211, 0.166, 0.261), light: srgb(0.960, 0.933, 0.985))
 
     /// Path values in the metadata card, so the executable and the working
     /// directory are told apart without reading their labels.
@@ -106,7 +106,7 @@ enum Theme {
         static let badgeRadius: CGFloat = 3
         static let rowPaddingH: CGFloat = 12
         /// The hover and selection fill of a flat row.
-        static let rowRadius: CGFloat = 6
+        static let rowRadius: CGFloat = 8
         static let searchHeight: CGFloat = 30
         /// A flat list row. Narrower than `rowPaddingH`, so the row's text lines
         /// up with the header while its hover fill still has room to show.
@@ -131,8 +131,8 @@ enum Theme {
         static let barPaddingH: CGFloat = 14
         static let barPaddingV: CGFloat = 11
         static let detailPadding: CGFloat = 20
-        static let detailIcon: CGFloat = 28
-        static let serviceIcon: CGFloat = 16
+        static let detailIcon: CGFloat = 36
+        static let serviceIcon: CGFloat = 18
         static let serviceIconCompact: CGFloat = 14
         /// Beside a service name on the bottom line of a project-first cell.
         static let serviceIconSmall: CGFloat = 13

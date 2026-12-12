@@ -27,6 +27,7 @@ final class AppState {
     let notifier = ServiceNotifier()
     let appearance = Appearance()
     let preferences = Preferences()
+    var projectVersions: [URL: String] = [:]
     let tunnelTargets = TunnelTargets()
     let worktrees = Worktrees()
 

@@ -51,7 +51,7 @@ struct ServiceRow: View {
         .padding(.horizontal, Theme.Metrics.listRowPaddingH)
         .padding(.vertical, Theme.Metrics.rowPaddingV(compact: isCompact))
         .background(rowFill, in: .row)
-        .overlay(RoundedRectangle.row.strokeBorder(isSelected ? Theme.accent.opacity(0.25) : .clear, lineWidth: 0.5))
+        .overlay(RoundedRectangle.row.strokeBorder(isSelected ? Theme.accent.opacity(0.4) : .clear, lineWidth: 0.5))
         .contentShape(Rectangle())
         .onTapGesture { selection?.wrappedValue = service.id }
         .onHover { hovering in
@@ -64,7 +64,7 @@ struct ServiceRow: View {
     private var isCompact: Bool { state.preferences.compactRows }
 
     private var twoLines: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 3) {
             // Beside the name, not the domain. A service name is a word, and
             // beside the domain the badge truncated the one fact the row shows.
             // A public tunnel the user has forgotten is the failure that
@@ -111,7 +111,7 @@ struct ServiceRow: View {
         ZStack(alignment: .trailing) {
             HStack(spacing: 8) {
                 LastResponsePill(service: service)
-                PortPill(status: status)
+                PortPill(status: status, isSelected: isSelected)
             }
             .opacity(showsActions ? 0 : 1)
             if showsHoverActions {
@@ -223,10 +223,18 @@ struct ServiceRow: View {
     }
 
     private var nameText: some View {
-        Text(service.name)
-            .font(.lfName)
-            .foregroundStyle(Theme.primaryText)
-            .lineLimit(1)
+        HStack(spacing: 5) {
+            Text(service.name)
+                .font(.lfName)
+                .foregroundStyle(Theme.primaryText)
+                .layoutPriority(1)
+            if let version = state.version(for: service) {
+                Text("@ " + version)
+                    .font(.lfVersion)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .lineLimit(1)
     }
 
     private func shareBadge(_ label: String) -> some View {

@@ -189,7 +189,10 @@ enum SnapshotRenderer {
         #endif
         if CommandLine.arguments.contains("--light") { state.appearance.force(.light) }
         if CommandLine.arguments.contains("--update") { Updater.shared.previewBanner(version: "9.9.0") }
-        if selection == nil { await state.load() }
+        if selection == nil {
+            await state.load()
+            await state.refreshVersions()
+        }
 
         state.selectedServiceID = selection
         let renderer = ImageRenderer(content: content(for: request.surface, state: state))
@@ -234,7 +237,8 @@ enum SnapshotRenderer {
         case .dashboard:
             DashboardContent(scrolls: false)
                 .environment(state)
-                .frame(width: Theme.Metrics.dashboardWidth, height: Theme.Metrics.dashboardHeight)
+                .frame(width: Theme.Metrics.dashboardWidth)
+                .frame(minHeight: Theme.Metrics.dashboardHeight)
                 .background(Theme.background)
                 .themedSurface(state.appearance.colorScheme)
         case .preferences:

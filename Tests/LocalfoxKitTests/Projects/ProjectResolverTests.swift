@@ -19,6 +19,22 @@ struct ProjectResolverTests {
         #expect(snapshot?.rootKind == .workspace)
     }
 
+    @Test("the service version takes priority and an unversioned service inherits the workspace version")
+    func workspaceVersions() {
+        let tree = TempTree()
+        defer { tree.cleanUp() }
+        tree.write("", at: "pnpm-workspace.yaml")
+        tree.write(#"{ "version": "2.0.0" }"#, at: "package.json")
+        let api = tree.makeDirectory("apps/api")
+        let web = tree.makeDirectory("apps/web")
+        tree.write(#"{ "name": "api", "version": "1.2.3" }"#, at: "apps/api/package.json")
+        tree.write(#"{ "name": "web" }"#, at: "apps/web/package.json")
+
+        let resolver = ProjectResolver()
+        #expect(resolver.resolve(serviceDirectory: api)?.version == "1.2.3")
+        #expect(resolver.resolve(serviceDirectory: web)?.version == "2.0.0")
+    }
+
     @Test("a workspace root wins even when a git root sits above it")
     func workspaceBeatsGit() {
         let tree = TempTree()

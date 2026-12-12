@@ -58,6 +58,11 @@ enum SnapshotFixture {
             tunnels: [api.id: .live(URL(string: "https://example.trycloudflare.com")!)],
             logs: [api.id: apiLog]
         )
+        state.projectVersions = [
+            home.appendingPathComponent("wishfox/web"): "6.8.3",
+            home.appendingPathComponent("wishfox/api"): "0.4.2",
+            home.appendingPathComponent("portfox-site"): "1.8.2",
+        ]
         state.lastResponses.record(response(200, "/", "wishfox.localhost", ms: 18), for: web.id)
         state.lastResponses.record(response(500, "/wishlists", "api.wishfox.localhost", ms: 241), for: api.id)
         return (state, api.id)

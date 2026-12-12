@@ -30,6 +30,7 @@ final class Preferences {
         static let recordsRequests = Flag(key: "proxy.recordsRequests", defaultsTo: true)
         static let sharesUsageData = Flag(key: "telemetry.sharesUsageData", defaultsTo: true)
         static let notifiesCrashes = Flag(key: "notifications.crashes", defaultsTo: true)
+        static let showsVersions = Flag(key: "appearance.showsVersions", defaultsTo: true)
         static let compactRows = Flag(key: "appearance.compactRows", defaultsTo: false)
     }
 
@@ -54,6 +55,8 @@ final class Preferences {
     /// A banner when a service stops without being asked to.
     var notifiesCrashes: Bool { didSet { write(notifiesCrashes, Key.notifiesCrashes, oldValue) } }
 
+    var showsVersions: Bool { didSet { write(showsVersions, Key.showsVersions, oldValue) } }
+
     /// One line per service in the popover and the dashboard sidebar.
     var compactRows: Bool { didSet { write(compactRows, Key.compactRows, oldValue) } }
 
@@ -70,7 +73,7 @@ final class Preferences {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         for flag in [Key.rewriteHost, Key.warnsBeforeSharing, Key.recordsRequests,
-                     Key.sharesUsageData, Key.notifiesCrashes, Key.compactRows] {
+                     Key.sharesUsageData, Key.notifiesCrashes, Key.compactRows, Key.showsVersions] {
             defaults.register(defaults: [flag.key: flag.defaultsTo])
         }
         rewritesHostHeader = defaults.bool(forKey: Key.rewriteHost.key)
@@ -78,6 +81,7 @@ final class Preferences {
         recordsRequests = defaults.bool(forKey: Key.recordsRequests.key)
         sharesUsageData = defaults.bool(forKey: Key.sharesUsageData.key)
         notifiesCrashes = defaults.bool(forKey: Key.notifiesCrashes.key)
+        showsVersions = defaults.bool(forKey: Key.showsVersions.key)
         compactRows = defaults.bool(forKey: Key.compactRows.key)
         let pinned = defaults.stringArray(forKey: Self.pinnedProjectsKey) ?? []
         pinnedProjectIDs = Set(pinned.compactMap(UUID.init(uuidString:)))
