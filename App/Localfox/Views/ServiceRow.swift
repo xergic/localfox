@@ -222,19 +222,33 @@ struct ServiceRow: View {
         }
     }
 
+    @ViewBuilder
     private var nameText: some View {
-        HStack(spacing: 5) {
-            Text(service.name)
-                .font(.lfName)
-                .foregroundStyle(Theme.primaryText)
-                .layoutPriority(1)
-            if let version = state.version(for: service) {
-                Text("@ " + version)
-                    .font(.lfVersion)
-                    .foregroundStyle(Theme.secondaryText)
+        let name = Text(service.name)
+            .font(.lfName)
+            .foregroundStyle(Theme.primaryText)
+            .lineLimit(1)
+
+        if let version = state.version(for: service) {
+            let versionText = Text("@ " + version)
+                .font(.lfVersion)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(1)
+
+            // A long name can leave less than a single glyph for the version.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 5) {
+                    name
+                    versionText
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    name
+                    versionText
+                }
             }
+        } else {
+            name
         }
-        .lineLimit(1)
     }
 
     private func shareBadge(_ label: String) -> some View {
