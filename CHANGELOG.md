@@ -2,6 +2,12 @@
 
 Notable changes to Localfox. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.6.5] - 2026-12-17
+
+### Fixed
+
+- Long service names no longer clip version numbers in the menu or dashboard. The version moves below the name when space is tight.
+
 ## [1.6.4] - 2026-12-12
 
 ### Added
