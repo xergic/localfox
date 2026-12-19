@@ -175,8 +175,8 @@ struct EditProjectSheet: View {
                 VStack(spacing: 10) {
                     projectCard
                     ForEach($rows) { $row in
-                        ServiceEditor(row: $row, clash: clash(for: row)) {
-                            rows.removeAll { $0.id == row.id }
+                        ServiceEditor(row: $row, clash: clash(for: row), canRemove: rows.count > 1) { [id = row.id] in
+                            rows.removeAll { $0.id == id }
                         }
                     }
                     HStack {
@@ -421,6 +421,7 @@ struct EditProjectSheet: View {
 private struct ServiceEditor: View {
     @Binding var row: EditProjectSheet.EditableService
     let clash: String?
+    let canRemove: Bool
     let onRemove: () -> Void
 
     private var isRoute: Bool { row.kind == .portRoute }
@@ -438,10 +439,11 @@ private struct ServiceEditor: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.primaryText)
                     Spacer(minLength: 0)
-                    if isRoute {
-                        IconButton(symbol: "trash", help: "Remove route", action: onRemove)
-                    } else {
+                    if !isRoute {
                         TintedBadge(text: row.framework.displayName, tint: Theme.secondaryText)
+                    }
+                    if canRemove {
+                        IconButton(symbol: "trash", help: isRoute ? "Remove route" : "Remove service", action: onRemove)
                     }
                 }
                 CardDivider()

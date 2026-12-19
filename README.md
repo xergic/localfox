@@ -168,6 +168,12 @@ The helper receives each route’s ID, domain, port and loopback address family.
 the Caddy config and chooses the corresponding numeric loopback address. Every connecting
 client is checked against a code signing requirement pinned to the bundle ID and Team ID.
 
+## Editing projects
+
+In the dashboard, hover over a project and click the pencil. Click the trash icon beside
+a service or port route, then **Save Changes**. Localfox stops servers it started for
+removed services. To remove the last service, use **Remove project** on the project header.
+
 ## Port routes
 
 A port route gives a domain to something Localfox did not start. A Docker container, a

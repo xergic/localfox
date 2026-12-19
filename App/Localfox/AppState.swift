@@ -428,6 +428,7 @@ final class AppState {
 
     /// Drops everything held for a service that no longer exists.
     func forget(_ service: Service) {
+        if selectedServiceID == service.id { selectedServiceID = nil }
         assign(\.statuses[service.id], nil)
         assign(\.logs[service.id], nil)
         assign(\.tunnels[service.id], nil)
