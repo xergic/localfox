@@ -2,6 +2,16 @@
 
 Notable changes to Localfox. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.7.1] - 2026-12-19
+
+### Added
+
+- Hover over a project in the menu bar or dashboard to choose a project icon or restore the default.
+
+### Fixed
+
+- **Edit Project** now lets you remove individual services with the trash button. Keep at least one service or port route, then click **Save Changes**.
+
 ## [1.7.0] - 2026-12-19
 
 ### Added
