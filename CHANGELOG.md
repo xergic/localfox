@@ -2,6 +2,14 @@
 
 Notable changes to Localfox. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-12-19
+
+### Added
+
+- Use the new `localfox` CLI to find a Git worktree’s ready HTTPS URL, start or stop individual services, and check recorded requests by HTTP status.
+- Open **Agent integrations** in the dashboard to install the CLI and skills for Codex, Claude Code and Cursor, or connect and test the built-in MCP server.
+- MCP connections start read-only. With management enabled, an agent can start registered services, route an existing server without launching a duplicate, or stop a selected service. [Setup guide](https://github.com/xergic/localfox/blob/main/docs/agent-integrations.md)
+
 ## [1.6.5] - 2026-12-17
 
 ### Fixed
