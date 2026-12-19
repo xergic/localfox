@@ -4,12 +4,12 @@ extension AppState {
     /// AppKit refuses Sparkle's quit while a sheet is attached, so an install
     /// started from Preferences left the old version running.
     func checkForUpdates() {
-        guard presentsPreferences else {
+        guard presentedPreferences != nil else {
             Updater.shared.checkForUpdates()
             return
         }
         updateCheckQueued = true
-        presentsPreferences = false
+        presentedPreferences = nil
     }
 
     func sheetDidDismiss() {

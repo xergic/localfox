@@ -67,8 +67,8 @@ struct DashboardContent: View {
         .sheet(isPresented: $isAddingRoute) {
             AddRouteSheet().environment(state).allowsAppTermination()
         }
-        .sheet(isPresented: $state.presentsPreferences, onDismiss: state.sheetDidDismiss) {
-            PreferencesSheet().environment(state).allowsAppTermination()
+        .sheet(item: $state.presentedPreferences, onDismiss: state.sheetDidDismiss) { category in
+            PreferencesSheet(category: category).environment(state).allowsAppTermination()
         }
         // The helper is approved in System Settings, outside this process, so
         // returning to Localfox is the only signal that anything changed.
@@ -105,7 +105,7 @@ struct DashboardContent: View {
                 symbolSize: Theme.Metrics.headerSymbolSize,
                 frameSize: Theme.Metrics.headerButtonSize,
                 filled: true
-            ) { state.presentsPreferences = true }
+            ) { state.presentedPreferences = .general }
         }
         .padding(.horizontal, Theme.Metrics.barPaddingH)
         .frame(height: 52)
@@ -165,6 +165,15 @@ struct DashboardContent: View {
                     .font(.lfDetail)
                     .foregroundStyle(Theme.tertiaryText)
                 Spacer()
+                Button {
+                    state.presentedPreferences = .agents
+                } label: {
+                    Label("Agent integrations", systemImage: "terminal")
+                        .font(.lfCaption.weight(.medium))
+                        .foregroundStyle(Theme.accentText)
+                }
+                .buttonStyle(AppControlStyle())
+                .help("Set up the CLI, agent skills and MCP connections")
             }
             .padding(.horizontal, Theme.Metrics.barPaddingH)
             .padding(.vertical, Theme.Metrics.barPaddingV)

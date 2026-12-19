@@ -238,7 +238,7 @@ struct MenuView: View {
             }
             Spacer()
             FooterButton(title: "Preferences…", symbol: "slider.horizontal.3") {
-                state.presentsPreferences = true
+                state.presentedPreferences = .general
                 WindowPresenter.showDashboard(openWindow)
             }
             // ImageRenderer cannot draw the native menu control.

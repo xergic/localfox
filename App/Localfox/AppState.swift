@@ -34,7 +34,7 @@ final class AppState {
     /// Held here rather than in the dashboard's own state, because the popover
     /// asks for the sheet on a window that does not exist yet.
     var selectedServiceID: UUID?
-    var presentsPreferences = false
+    var presentedPreferences: PreferencesCategory?
     var isChangingCertificate = false
     @ObservationIgnored var updateCheckQueued = false
     /// Bound to the menu bar window, so the global shortcut can open it.
