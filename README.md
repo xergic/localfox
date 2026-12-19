@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://github.com/xergic/localfox/releases/latest">Download</a> ·
   <a href="https://localfox.kandera.cz">Website</a> ·
+  <a href="docs/agent-integrations.md">Agent setup</a> ·
   <a href="https://github.com/xergic/portfox">Portfox</a>
 </p>
 
@@ -47,82 +48,19 @@ helper stays loaded until you restart your Mac.
 
 ## Agent integrations
 
-Open **Settings → Agents** to install or remove the CLI and individual skills.
-The skills link into `~/.agents/skills` for Codex, `~/.claude/skills` for Claude Code
-and `~/.cursor/skills` for Cursor. Add `~/.local/bin` to your PATH if needed.
+Ask your agent for the HTTPS preview of the current worktree. Localfox can
+reuse a running service, start a registered one with your permission, and
+show recent failed requests.
 
-Use **Connect** for each MCP client. Start with **Connect read-only**. Choose
-**Allow management** only for clients you trust to control local services.
-The app uses the Codex and Claude Code CLIs for user-level changes and updates
-`~/.cursor/mcp.json` for Cursor. Install the relevant CLI in `~/.local/bin` or
-via Homebrew. MCP uses the bundled executable directly, so it works without
-the shell link or skill.
+Open **Agent integrations** at the bottom of the dashboard sidebar, or go to
+**Preferences → Agents**. Install the CLI and your agent’s skill for shell use,
+or choose **Connect… → Connect read-only** to try MCP. Restart your client.
 
-**Test MCP** starts the bundled server and verifies initialization and tool
-discovery. To change access, remove the connection and reconnect in the desired
-mode. Restart the client to apply changes, including revoking access from
-already running sessions. Removal also works for matching manual setups.
-A different command, custom options or unrelated links are left alone.
+With the CLI installed, try `localfox list --json`. Use **Test MCP** to
+verify that the bundled server starts and lists its tools.
 
-### Manual CLI and skill setup
-
-The app bundles both. Link them once so updates replace the underlying files automatically.
-
-```sh
-mkdir -p "$HOME/.local/bin" "$HOME/.agents/skills"
-ln -s /Applications/Localfox.app/Contents/Helpers/localfox "$HOME/.local/bin/localfox"
-ln -s /Applications/Localfox.app/Contents/Resources/skills/localfox "$HOME/.agents/skills/localfox"
-```
-
-For Claude Code use `~/.claude/skills` in place of `~/.agents/skills`. Add
-`~/.local/bin` to PATH if needed. Adjust the app path if installed elsewhere.
-
-```sh
-localfox detect . --json
-localfox list --json
-localfox up
-localfox url --service wishfox.localhost
-localfox requests --status 500 --json
-localfox down --service wishfox.localhost --confirm
-```
-
-`detect` works offline and only suggests services. Other commands talk to the
-running app through a private socket on your Mac. Open Localfox and register
-the project first. Use the exact project or linked worktree root as the
-working directory, or pass it after the command. `list` without a directory
-shows all checkouts. Add `--service NAME.localhost` to target one domain.
-
-- `up` keeps active services running. It reports accepted starts, which may
-  still be starting. Use `url` for ready, trusted HTTPS URLs. If one service
-  fails, earlier starts are kept. Check `list` before retrying.
-- If another HTTP server is already running in the folder, verify it first.
-  `localfox up --service wishfox.localhost --reuse-port 5173` routes that
-  specific listener without spawning anything. It fails if no match is found.
-- `requests` requires **Record requests** in preferences. It filters the
-  latest 100 entries per service and omits headers and query strings.
-- `down --confirm` stops **all** selected services and ends their shares.
-  For adopted servers and port routes, it removes only the route. Use
-  `--service` to avoid stopping unrelated services in the same project.
-- `--json` writes arrays to stdout. Service rows include `state`, `changed`,
-  `adopted` and, when ready, `url`. Errors go to stderr with a nonzero exit.
-
-## MCP server
-
-Set your MCP client's stdio command to
-`/Applications/Localfox.app/Contents/Helpers/localfox` and its arguments to
-`["mcp"]`. Use the actual app path if you installed it somewhere else.
-
-- The default tools are `list_projects`, `detect_project`, `get_status`,
-  `get_requests` and `get_url`. Recorded paths can contain private data.
-  Headers and query strings are omitted. Pass the absolute project or worktree directory
-  as `directory` for tools scoped to a checkout. Only detection works offline.
-- Use `["mcp", "--manage"]` only for clients you want to let start registered
-  services, stop a confirmed service, or route a matching HTTP listener.
-  `ensure_running` keeps existing Localfox services running and waits for ready
-  HTTPS URLs for up to 45 seconds. `stop_service` requires `domain` and `confirm: true`.
-  `route_existing_server` requires `domain` and `port`.
-- Run `localfox mcp --check` or `localfox mcp --manage --check` to verify the
-  stdio handshake and tool list without calling Localfox service tools.
+See the [setup guide for Codex, Claude Code and Cursor](docs/agent-integrations.md)
+for examples, management access, manual configuration and troubleshooting.
 
 ## Requirements for building
 
