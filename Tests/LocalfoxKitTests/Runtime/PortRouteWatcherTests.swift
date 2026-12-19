@@ -90,6 +90,19 @@ struct PortRouteWatcherTests {
         await watcher.stopAll()
     }
 
+    @Test("an adopted route stops reporting ready if its server identity changes")
+    func identityChange() async throws {
+        let sameServer = Mutex(true)
+        let watcher = PortRouteWatcher(interval: .milliseconds(10), probe: { _, _ in true })
+        let recorder = Recorder(watcher)
+        let id = UUID()
+        await watcher.start(id: id, port: port) { sameServer.withLock { $0 } }
+        try await recorder.waitUntil { $0.last == .running(pid: nil, port: 8081) }
+        sameServer.withLock { $0 = false }
+        try await recorder.waitUntil { $0.last == .waiting(port: 8081) }
+        await watcher.stop(id: id)
+    }
+
     @Test("starting twice keeps one watch")
     func startIsIdempotent() async throws {
         let watcher = PortRouteWatcher(interval: .milliseconds(10), probe: { _, _ in false })

@@ -44,7 +44,10 @@ public actor PortRouteWatcher {
 
     public func isWatching(_ id: UUID) -> Bool { watches[id] != nil }
 
-    public func start(id: UUID, port: Int, family: ListeningSocket.AddressFamily? = nil) {
+    public func start(
+        id: UUID, port: Int, family: ListeningSocket.AddressFamily? = nil,
+        isSameServer: @escaping @Sendable () -> Bool = { true }
+    ) {
         guard watches[id] == nil else { return }
         generation += 1
         let current = generation
@@ -54,9 +57,13 @@ public actor PortRouteWatcher {
             var last: ServiceStatus = .starting
             while !Task.isCancelled {
                 var next = ServiceStatus.waiting(port: port)
-                for candidate in families where await probe(port, candidate) {
-                    next = .running(pid: nil, port: port, family: candidate)
-                    break
+                if isSameServer() {
+                    for candidate in families where await probe(port, candidate) {
+                        if isSameServer() {
+                            next = .running(pid: nil, port: port, family: candidate)
+                        }
+                        break
+                    }
                 }
                 if next != last {
                     guard await self?.report(next, for: id, generation: current) == true else { return }

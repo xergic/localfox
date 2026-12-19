@@ -9,12 +9,13 @@ let package = Package(
         .executable(name: "localfox", targets: ["localfox"]),
         .executable(name: "localfox-run", targets: ["localfox-run"])
     ],
+    dependencies: [.package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "1.0.0")],
     targets: [
         .target(
             name: "LocalfoxKit",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
-        .executableTarget(name: "localfox", dependencies: ["LocalfoxKit"]),
+        .executableTarget(name: "localfox", dependencies: ["LocalfoxKit", .product(name: "MCP", package: "swift-sdk")]),
         .executableTarget(
             name: "localfox-run",
             dependencies: ["LocalfoxKit"],

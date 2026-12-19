@@ -14,6 +14,11 @@ struct ExistingServerFinderTests {
             #expect(found?.port == port)
             #expect(found?.pid == server.processIdentifier)
             #expect(found?.family == family)
+            let listener = try #require(found)
+            #expect(listener.stillOwnsListener)
+            let unrelated = ExistingServer(pid: listener.pid, port: port + 1, executableName: listener.executableName,
+                                           family: family, processIdentity: listener.processIdentity)
+            #expect(!unrelated.stillOwnsListener)
 
             let wrongPort = try await finder.findChecked(in: folder, excludingGroups: [], excludingPorts: [], port: port + 1)
             #expect(wrongPort == nil)

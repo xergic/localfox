@@ -75,6 +75,7 @@ struct PreferencesSheet: View {
             case .appearance: appearanceSection
             case .proxy: proxySection
             case .sharing: sharingSection
+            case .agents: AgentPreferences()
             }
         }
         .padding(20)

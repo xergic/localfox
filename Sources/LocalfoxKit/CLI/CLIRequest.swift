@@ -10,6 +10,19 @@ public struct CLIError: LocalizedError, Sendable {
 public struct CLIRequest: Codable, Sendable {
     public enum Action: String, Codable, Sendable {
         case list, up, down, url, requests
+        case ensureRunning, routeExistingServer, stopService
+        case listProjects, getStatus, getURL, getRequests
+
+        public var starts: Bool { self == .up || waitsForURL }
+        public var waitsForURL: Bool { self == .ensureRunning || self == .routeExistingServer }
+        public var readsWithoutSetup: Bool {
+            switch self {
+            case .listProjects, .getStatus, .getURL, .getRequests: true
+            default: false
+            }
+        }
+        var listsAll: Bool { self == .list || self == .listProjects }
+        var stops: Bool { self == .down || self == .stopService }
     }
 
     public let action: Action
@@ -19,9 +32,10 @@ public struct CLIRequest: Codable, Sendable {
     public let confirmed: Bool
     public let reusePort: Int?
 
-    public init(_ arguments: [String]) throws {
+    public init(_ arguments: [String], mcp: Bool = false) throws {
         var args = arguments[...]
-        guard let action = Action(rawValue: args.popFirst() ?? "list") else {
+        guard let action = Action(rawValue: args.popFirst() ?? "list"),
+              mcp || (!action.waitsForURL && action != .stopService && !action.readsWithoutSetup) else {
             throw CLIError("Unknown command. Run localfox --help.")
         }
         var folder: String?
@@ -31,14 +45,14 @@ public struct CLIRequest: Codable, Sendable {
         var reusePort: Int?
         while let argument = args.popFirst() {
             switch argument {
-            case "--confirm" where action == .down && !confirmed:
+            case "--confirm" where action.stops && !confirmed:
                 confirmed = true
-            case "--reuse-port" where action == .up && reusePort == nil:
+            case "--reuse-port" where action.starts && reusePort == nil:
                 guard let value = args.popFirst(), let port = Service.routablePort(from: value) else {
                     throw CLIError("Pass the existing server's port to --reuse-port.")
                 }
                 reusePort = port
-            case "--status" where action == .requests && status == nil:
+            case "--status" where (action == .requests || action == .getRequests) && status == nil:
                 guard let value = args.popFirst(), let code = Int(value), (100...599).contains(code) else {
                     throw CLIError("Pass an HTTP status from 100 to 599.")
                 }
@@ -55,12 +69,15 @@ public struct CLIRequest: Codable, Sendable {
                 folder = argument
             }
         }
+        if mcp, !action.listsAll, folder?.hasPrefix("/") != true {
+            throw CLIError("Pass the absolute checkout directory.")
+        }
         self.action = action
         self.domain = domain
         self.status = status
         self.confirmed = confirmed
         self.reusePort = reusePort
-        if folder == nil && action == .list {
+        if folder == nil && action.listsAll {
             directory = nil
         } else {
             let path = ((folder ?? ".") as NSString).expandingTildeInPath
@@ -70,13 +87,19 @@ public struct CLIRequest: Codable, Sendable {
     }
 
     public func validate() throws {
-        guard action == .list || directory?.hasPrefix("/") == true else {
+        guard action.listsAll || directory?.hasPrefix("/") == true else {
             throw CLIError("Use a registered project or worktree directory.")
         }
-        if let reusePort, action != .up || domain == nil || !Service.isRoutablePort(reusePort) {
+        if let reusePort, (!action.starts || action == .ensureRunning) || domain == nil || !Service.isRoutablePort(reusePort) {
             throw CLIError("Use --reuse-port only with up --service NAME.localhost.")
         }
-        guard action != .down || confirmed else {
+        if action == .routeExistingServer && reusePort == nil {
+            throw CLIError("Pass the existing server's port and registered domain.")
+        }
+        if action == .stopService && domain == nil {
+            throw CLIError("Pass one registered service domain to stop.")
+        }
+        guard !action.stops || confirmed else {
             throw CLIError("Stopping services requires down --confirm. Check localfox list first.")
         }
     }
@@ -94,7 +117,9 @@ public struct CLIRequest: Codable, Sendable {
         guard domain == nil || services.count == 1 else {
             throw CLIError("No unique service matches this domain. Check localfox list.")
         }
-        guard action == .list || !services.isEmpty else { throw CLIError("No services configured in this checkout.") }
+        guard action.listsAll || action == .getStatus || !services.isEmpty else {
+            throw CLIError("No services configured in this checkout.")
+        }
         if reusePort != nil, services.first?.kind != .command {
             throw CLIError("Only a command service can adopt an HTTP server.")
         }

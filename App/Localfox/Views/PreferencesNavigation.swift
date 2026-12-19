@@ -6,6 +6,7 @@ enum PreferencesCategory: String, CaseIterable {
     case appearance
     case proxy
     case sharing
+    case agents
 
     var title: String {
         switch self {
@@ -13,6 +14,7 @@ enum PreferencesCategory: String, CaseIterable {
         case .appearance: "Appearance"
         case .proxy: "Proxy"
         case .sharing: "Sharing"
+        case .agents: "Agents"
         }
     }
 
@@ -22,6 +24,7 @@ enum PreferencesCategory: String, CaseIterable {
         case .appearance: "paintbrush"
         case .proxy: "arrow.triangle.branch"
         case .sharing: "network"
+        case .agents: "terminal"
         }
     }
 
@@ -31,6 +34,7 @@ enum PreferencesCategory: String, CaseIterable {
         case .appearance: "Choose how Localfox and its service lists look"
         case .proxy: "Control request recording for your local services"
         case .sharing: "Configure how services are shared with public tunnels"
+        case .agents: "Install the CLI and skills, or connect an MCP client"
         }
     }
 }
@@ -96,7 +100,7 @@ struct PreferencesPageHeading: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(category.title)
+            Text(category == .agents ? "Agent integrations" : category.title)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
                 .accessibilityAddTraits(.isHeader)

@@ -18,6 +18,7 @@ Usage: localfox [command] [directory] [options]
   up --reuse-port PORT  Route a matching HTTP server (requires --service)
   url                   Print ready HTTPS URLs, one per line
   requests [--status N] Show recent recorded HTTP requests without query strings
+  mcp [--manage] [--check] Serve MCP over stdio or verify the server handshake
   down --confirm        Stop managed services and remove adopted routes
 
 Except for list, the directory defaults to the current checkout root.
@@ -25,11 +26,15 @@ Use --service NAME.localhost for one service, --json for machine-readable output
 Open Localfox first for all commands except detect.
 """
 
-func output(_ value: some Encodable) throws {
+func encoded(_ value: some Encodable) throws -> String {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     encoder.dateEncodingStrategy = .iso8601
-    print(String(decoding: try encoder.encode(value), as: UTF8.self))
+    return String(decoding: try encoder.encode(value), as: UTF8.self)
+}
+
+func output(_ value: some Encodable) throws {
+    print(try encoded(value))
 }
 
 func detect(_ args: [String], json: Bool) throws {
@@ -39,30 +44,38 @@ func detect(_ args: [String], json: Bool) throws {
     guard try root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
         throw CLIError("Pass a project directory to localfox detect.")
     }
+    let (rows, warnings) = try suggestions(in: root)
+    if json { return try output(rows) }
+    if rows.isEmpty { print("No runnable services found.") }
+    for row in rows { print("\(row.domain)  \(row.framework)  \(row.directory)") }
+    for warning in warnings { print("Warning: \(warning)") }
+}
+
+func suggestions(in root: URL) throws -> ([Suggestion], [String]) {
     let scan = try ProjectScanner().scan(directory: root)
     let rows = scan.candidates.map {
         Suggestion(name: $0.name, framework: $0.framework.displayName, directory: $0.directory.path,
                    domain: $0.domain.value, expectedPort: $0.expectedPort)
     }
-    if json { return try output(rows) }
-    if rows.isEmpty { print("No runnable services found.") }
-    for row in rows { print("\(row.domain)  \(row.framework)  \(row.directory)") }
-    for warning in scan.warnings { print("Warning: \(warning)") }
+    return (rows, scan.warnings)
 }
 
-func run(_ args: [String], json: Bool) throws {
+func run(_ args: [String], json: Bool) async throws {
+    if args.first == "mcp" { return try await LocalfoxMCP.run(Array(args.dropFirst())) }
     if ["help", "-h", "--help"].contains(args.first) { return print(usage) }
     if args.first == "detect" { return try detect(Array(args.dropFirst()), json: json) }
     let request = try CLIRequest(args)
+    try printReply(callApp(request), action: request.action, json: json)
+}
+
+func callApp(_ request: CLIRequest) throws -> CLIReply {
     let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "net.kandera.Localfox")
     guard apps.count == 1, let app = apps.first else { throw CLIError("Open one copy of Localfox and try again.") }
-    let reply: CLIReply
     do {
-        reply = try CLIChannel.call(request, pid: app.processIdentifier)
+        return try CLIChannel.call(request, pid: app.processIdentifier)
     } catch let error as POSIXError {
         throw CLIError("Cannot reach Localfox (\(error.localizedDescription)). Open the app bundled with this CLI.")
     }
-    try printReply(reply, action: request.action, json: json)
 }
 
 func printReply(_ reply: CLIReply, action: CLIRequest.Action, json: Bool) throws {
@@ -95,7 +108,7 @@ func printReply(_ reply: CLIReply, action: CLIRequest.Action, json: Bool) throws
 let arguments = CommandLine.arguments.dropFirst()
 let json = arguments.contains("--json")
 do {
-    try run(arguments.filter { $0 != "--json" }, json: json)
+    try await run(arguments.filter { $0 != "--json" }, json: json)
 } catch {
     let message = error.localizedDescription
     if json, let data = try? JSONEncoder().encode(["error": message]) {

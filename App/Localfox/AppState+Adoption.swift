@@ -18,7 +18,10 @@ extension AppState {
     }
 
     /// Stop or project removal can cancel a Start while the filesystem and socket scan is in flight.
-    func startCommand(_ service: Service, projectName: String, runtime: ServiceRuntime, cli: CLIRequest? = nil) async throws {
+    func startCommand(
+        _ service: Service, projectName: String, runtime: ServiceRuntime, cli: CLIRequest? = nil,
+        deadline: ContinuousClock.Instant? = nil
+    ) async throws {
         let lookup = Task { try await existingServer(for: service, runtime: runtime, port: cli?.reusePort) }
         pendingStarts[service.id] = lookup
         setStatus(.starting, for: service.id)
@@ -28,7 +31,17 @@ extension AppState {
                 setStatus(.stopped, for: service.id)
             }
         }
+        let timeout = deadline.map { deadline in
+            Task {
+                try await Task.sleep(until: deadline, clock: .continuous)
+                lookup.cancel()
+            }
+        }
+        defer { timeout?.cancel() }
         let found = try await lookup.value
+        if let deadline, ContinuousClock.now >= deadline {
+            throw CLIError("Startup exceeded 45 seconds. Check which services started before retrying.")
+        }
         guard pendingStarts[service.id] == lookup else { return }
         let choice: Choice
         if let cli {
@@ -58,8 +71,20 @@ extension AppState {
                 setStatus(.stopped, for: service.id)
                 return
             }
-            adoptedServiceIDs.insert(service.id)
-            await routeWatcher.start(id: service.id, port: found.port, family: found.family)
+            if cli?.action == .routeExistingServer {
+                guard found.stillOwnsListener else {
+                    setStatus(.stopped, for: service.id)
+                    throw CLIError("The HTTP server changed during detection. Verify its listener before routing it.")
+                }
+                verifiedListeners[service.id] = found
+                adoptedServiceIDs.insert(service.id)
+                await routeWatcher.start(id: service.id, port: found.port, family: found.family) {
+                    found.stillOwnsListener
+                }
+            } else {
+                adoptedServiceIDs.insert(service.id)
+                await routeWatcher.start(id: service.id, port: found.port, family: found.family)
+            }
         case .startAnother:
             await runtime.start(service, projectName: projectName)
             Telemetry.send(.serviceStarted)
@@ -79,8 +104,34 @@ extension AppState {
         )
     }
 
+    /// Closes the tunnel first, and waits for it.
+    ///
+    /// The reactive teardown in `setStatus` is a safety net, not the ordering:
+    /// it fires from an unstructured task, so on its own the port can close
+    /// while cloudflared is still queued behind a multi-second termination
+    /// grace period, serving 502s under a URL somebody already has.
+    @discardableResult
+    func stop(_ service: Service, requireUnchanged: Bool = false) async -> Bool {
+        guard !requireUnchanged || self.service(id: service.id) == service else { return false }
+        let expected = status(of: service)
+        if let lookup = pendingStarts.removeValue(forKey: service.id) {
+            lookup.cancel()
+            setStatus(.stopped, for: service.id)
+            return true
+        }
+        await unshare(service)
+        guard !requireUnchanged || (self.service(id: service.id) == service && status(of: service) == expected) else { return false }
+        switch service.kind {
+        case .command where isAdopted(service): await endAdoption(of: service.id)
+        case .command: await runtime?.stop(service)
+        case .portRoute: await routeWatcher?.stop(id: service.id)
+        }
+        return true
+    }
+
     /// The route is gone and the process is untouched, whichever side ended it.
     func endAdoption(of id: UUID) async {
+        verifiedListeners[id] = nil
         adoptedServiceIDs.remove(id)
         await routeWatcher?.stop(id: id)
     }

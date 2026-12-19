@@ -9,8 +9,13 @@ HTTPS `*.localhost` domains through a bundled Caddy reverse proxy. Swift 6, Swif
 strict concurrency. The app target links four third-party packages: TelemetryDeck,
 KeyboardShortcuts for the global shortcut, MenuBarExtraAccess, because on macOS 27
 the `MenuBarExtra` status button has no target and nothing else can open the popover
-from code, and Sparkle for updates. The kit, the helper and the CLI depend on none of them. Sibling project to Portfox
+from code, and Sparkle for updates. The kit, the helper and the CLI depend on none of them. The CLI alone links the MCP Swift SDK for its stdio server. Sibling project to Portfox
 (`/Users/ondra/Work/Portfox/portfox`), whose conventions and design this follows.
+
+**Agent integrations** live in `AgentPreferences` and the kit's `Integrations/`.
+Only the bundled CLI links the Swift MCP SDK. Keep management tools behind
+`localfox mcp --manage` and check both modes with `--check`. Exercise configuration
+changes in a temporary home with isolated agent config paths.
 
 ## Commands
 

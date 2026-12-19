@@ -63,6 +63,7 @@ final class AppState {
     var routeWatcher: PortRouteWatcher?
     /// Command services routed to a server Localfox did not start. Not private: `AppState+Adoption.swift`.
     var adoptedServiceIDs: Set<UUID> = []
+    @ObservationIgnored var verifiedListeners: [UUID: ExistingServer] = [:]
     @ObservationIgnored var pendingStarts: [UUID: Task<ExistingServer?, Error>] = [:]
     @ObservationIgnored private var proxyWrite: Task<Void, Never>?
     @ObservationIgnored private(set) var isShuttingDown = false
@@ -84,14 +85,17 @@ final class AppState {
 
     // MARK: - Lifecycle
 
+    func loadRegisteredProjects() async throws {
+        assign(\.projects, try await store.load())
+    }
+
     func load() async {
         startRouteWatcher()
         do {
-            let loaded = try await store.load()
-            assign(\.projects, loaded)
+            try await loadRegisteredProjects()
             // Read once, so every later `hostname(for:)` and `isConfigured` is a
             // pure read rather than a Keychain query from inside a view body.
-            tunnelTargets.load(serviceIDs: loaded.flatMap(\.services).map(\.id))
+            tunnelTargets.load(serviceIDs: projects.flatMap(\.services).map(\.id))
             await refreshDetectedIcons()
         } catch {
             assign(\.lastError, error.localizedDescription)
@@ -315,26 +319,6 @@ final class AppState {
             setStatus(.starting, for: service.id)
             await routeWatcher.start(id: service.id, port: port)
             Telemetry.send(.serviceStarted)
-        }
-    }
-
-    /// Closes the tunnel first, and waits for it.
-    ///
-    /// The reactive teardown in `setStatus` is a safety net, not the ordering:
-    /// it fires from an unstructured task, so on its own the port can close
-    /// while cloudflared is still queued behind a multi-second termination
-    /// grace period, serving 502s under a URL somebody already has.
-    func stop(_ service: Service) async {
-        if let lookup = pendingStarts.removeValue(forKey: service.id) {
-            lookup.cancel()
-            setStatus(.stopped, for: service.id)
-            return
-        }
-        await unshare(service)
-        switch service.kind {
-        case .command where isAdopted(service): await endAdoption(of: service.id)
-        case .command: await runtime?.stop(service)
-        case .portRoute: await routeWatcher?.stop(id: service.id)
         }
     }
 

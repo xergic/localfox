@@ -7,8 +7,14 @@ extension AppState {
         do {
             guard !isShuttingDown else { throw CLIError("Localfox is closing.") }
             // The menu and dashboard may never have opened in this login session.
-            if shellResolution == nil { await load() }
-            if request.action == .up { await shellResolution?.value }
+            if shellResolution == nil {
+                if request.action.readsWithoutSetup {
+                    try await loadRegisteredProjects()
+                } else {
+                    await load()
+                }
+            }
+            if request.action.starts { await shellResolution?.value }
             await refreshWorktrees()
             let checkouts = projects.flatMap { project in
                 [project] + worktrees.checkouts(for: project.id).map {
@@ -18,20 +24,28 @@ extension AppState {
             let services = try request.select(from: checkouts)
             var changed = Set<UUID>()
             switch request.action {
-            case .list:
+            case .list, .listProjects, .getStatus:
                 break
-            case .requests:
+            case .requests, .getRequests:
                 return try await recentRequests(services, status: request.status)
-            case .url:
+            case .url, .getURL:
                 guard services.allSatisfy({ url(for: $0) != nil }) else {
                     throw CLIError("HTTPS is not ready for every selected service. Check localfox list and Localfox setup.")
                 }
-            case .up:
-                changed = try await startSelected(services, request: request)
-            case .down:
+            case .up, .ensureRunning, .routeExistingServer:
+                let deadline = request.action.waitsForURL ? ContinuousClock.now + .seconds(45) : nil
+                changed = try await startSelected(services, request: request, deadline: deadline)
+                if let deadline { try await waitForHTTPS(services, until: deadline) }
+            case .down, .stopService:
                 let active = services.filter { status(of: $0).canStop }
                 changed = Set(active.map(\.id))
-                await stopAll(active)
+                if request.action == .stopService, let target = active.first {
+                    guard await stop(target, requireUnchanged: true) else {
+                        throw CLIError("Service changed before stopping. Check localfox list before retrying.")
+                    }
+                } else {
+                    await stopAll(active)
+                }
             }
             let owners = Dictionary(checkouts.flatMap { project in
                 project.services.map { ($0.id, project) }
@@ -46,25 +60,48 @@ extension AppState {
         }
     }
 
-    private func startSelected(_ services: [Service], request: CLIRequest) async throws -> Set<UUID> {
+    private func waitForHTTPS(_ services: [Service], until deadline: ContinuousClock.Instant) async throws {
+        while ContinuousClock.now < deadline {
+            guard !isShuttingDown, services.allSatisfy({ service(id: $0.id) == $0 }) else {
+                throw CLIError("Configuration changed during startup. Check localfox list before retrying.")
+            }
+            if services.allSatisfy({ url(for: $0) != nil }) { return }
+            if let failed = services.first(where: { if case .failed = status(of: $0) { true } else { false } }) {
+                throw CLIError("Could not start \(failed.domain). Check the service log in Localfox.")
+            }
+            try await Task.sleep(until: min(deadline, ContinuousClock.now + .milliseconds(200)), clock: .continuous)
+        }
+        throw CLIError("HTTPS did not become ready within 45 seconds. Check service and proxy status in Localfox.")
+    }
+
+    private func startSelected(
+        _ services: [Service], request: CLIRequest, deadline: ContinuousClock.Instant?
+    ) async throws -> Set<UUID> {
         guard let runtime, !needsSetup else {
             throw CLIError("Localfox is not ready. Check helper and certificate setup in the app, then retry.")
         }
         var changed = Set<UUID>()
         for service in services {
+            if let deadline, ContinuousClock.now >= deadline {
+                throw CLIError("Startup exceeded 45 seconds. Check which services started before retrying.")
+            }
+            guard !isShuttingDown, self.service(id: service.id) == service else {
+                throw CLIError("Configuration changed during startup. Check localfox list before retrying.")
+            }
             let current = status(of: service)
             guard current != .stopping else {
                 throw CLIError("\(service.domain) is stopping. Retry when it has stopped.")
             }
-            if let port = request.reusePort, !current.canStart, current.port != port {
+            if let port = request.reusePort, !current.canStart,
+               current.port != port || (request.action == .routeExistingServer && !isAdopted(service)) {
                 throw CLIError("Service is already active. Check localfox list before routing another port.")
             }
-            guard current.canStart else { continue }
-            guard !isShuttingDown, self.service(id: service.id) == service else {
-                throw CLIError("Configuration changed during startup. Check localfox list before retrying.")
+            if request.action == .routeExistingServer, !current.canStart, verifiedListeners[service.id]?.stillOwnsListener != true {
+                throw CLIError("Cannot verify this existing route. Inspect it in Localfox before retrying.")
             }
+            guard current.canStart else { continue }
             if service.kind == .command, let project = project(owning: service.id) {
-                try await startCommand(service, projectName: project.name, runtime: runtime, cli: request)
+                try await startCommand(service, projectName: project.name, runtime: runtime, cli: request, deadline: deadline)
                 if !isAdopted(service), !(await runtime.isRunning(service.id)) {
                     throw CLIError("Could not start \(service.domain). Check the command and service log in Localfox.")
                 }

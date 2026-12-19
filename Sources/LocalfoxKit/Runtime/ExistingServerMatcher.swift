@@ -6,12 +6,23 @@ public struct ExistingServer: Hashable, Sendable {
     public let port: Int
     public let family: ListeningSocket.AddressFamily
     public let executableName: String
+    public let processIdentity: String?
 
-    public init(pid: pid_t, port: Int, executableName: String, family: ListeningSocket.AddressFamily = .ipv4) {
+    /// A process can release its port and stay alive while a different server binds it.
+    public var stillOwnsListener: Bool {
+        guard let processIdentity, ProcessInspector().currentIdentity(pid: pid) == processIdentity else { return false }
+        return PortDiscovery.listeners(ofProcess: pid).contains { $0.port == port && $0.family == family }
+    }
+
+    public init(
+        pid: pid_t, port: Int, executableName: String, family: ListeningSocket.AddressFamily = .ipv4,
+        processIdentity: String? = nil
+    ) {
         self.pid = pid
         self.port = port
         self.family = family
         self.executableName = executableName
+        self.processIdentity = processIdentity
     }
 }
 
@@ -69,7 +80,8 @@ public enum ExistingServerMatcher {
             else { continue }
             if let group = processGroup(socket.pid), scope.ownedGroups.contains(group) { continue }
             found.insert(ExistingServer(
-                pid: process.pid, port: socket.port, executableName: process.executableName, family: socket.family
+                pid: process.pid, port: socket.port, executableName: process.executableName, family: socket.family,
+                processIdentity: process.startTime.map { _ in process.identity }
             ))
         }
         return found.sorted {

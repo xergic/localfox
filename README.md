@@ -45,7 +45,26 @@ Remove it with `brew uninstall --cask localfox`. Add `--zap` to also remove its 
 data and remove its certificate authority from your login keychain. Without `--zap`, the
 helper stays loaded until you restart your Mac.
 
-## CLI and agent skill
+## Agent integrations
+
+Open **Settings → Agents** to install or remove the CLI and individual skills.
+The skills link into `~/.agents/skills` for Codex, `~/.claude/skills` for Claude Code
+and `~/.cursor/skills` for Cursor. Add `~/.local/bin` to your PATH if needed.
+
+Use **Connect** for each MCP client. Start with **Connect read-only**. Choose
+**Allow management** only for clients you trust to control local services.
+The app uses the Codex and Claude Code CLIs for user-level changes and updates
+`~/.cursor/mcp.json` for Cursor. Install the relevant CLI in `~/.local/bin` or
+via Homebrew. MCP uses the bundled executable directly, so it works without
+the shell link or skill.
+
+**Test MCP** starts the bundled server and verifies initialization and tool
+discovery. To change access, remove the connection and reconnect in the desired
+mode. Restart the client to apply changes, including revoking access from
+already running sessions. Removal also works for matching manual setups.
+A different command, custom options or unrelated links are left alone.
+
+### Manual CLI and skill setup
 
 The app bundles both. Link them once so updates replace the underlying files automatically.
 
@@ -87,10 +106,28 @@ shows all checkouts. Add `--service NAME.localhost` to target one domain.
 - `--json` writes arrays to stdout. Service rows include `state`, `changed`,
   `adopted` and, when ready, `url`. Errors go to stderr with a nonzero exit.
 
+## MCP server
+
+Set your MCP client's stdio command to
+`/Applications/Localfox.app/Contents/Helpers/localfox` and its arguments to
+`["mcp"]`. Use the actual app path if you installed it somewhere else.
+
+- The default tools are `list_projects`, `detect_project`, `get_status`,
+  `get_requests` and `get_url`. Recorded paths can contain private data.
+  Headers and query strings are omitted. Pass the absolute project or worktree directory
+  as `directory` for tools scoped to a checkout. Only detection works offline.
+- Use `["mcp", "--manage"]` only for clients you want to let start registered
+  services, stop a confirmed service, or route a matching HTTP listener.
+  `ensure_running` keeps existing Localfox services running and waits for ready
+  HTTPS URLs for up to 45 seconds. `stop_service` requires `domain` and `confirm: true`.
+  `route_existing_server` requires `domain` and `port`.
+- Run `localfox mcp --check` or `localfox mcp --manage --check` to verify the
+  stdio handshake and tool list without calling Localfox service tools.
+
 ## Requirements for building
 
 - macOS 15 or newer, Apple Silicon
-- [Xcode](https://developer.apple.com/xcode/) 26 or newer
+- [Xcode](https://developer.apple.com/xcode/) 26.3 or newer
 - `brew install xcodegen swiftlint`
 
 Caddy is fetched and checksum-verified into `Vendor/` by the build. You do not install it.

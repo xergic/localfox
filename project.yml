@@ -9,7 +9,10 @@ options:
 packages:
   LocalfoxKit:
     path: .
-  # App target only. The kit, the helper and the CLI stay dependency free.
+  MCP:
+    url: https://github.com/modelcontextprotocol/swift-sdk.git
+    exactVersion: 1.0.0
+  # App target only.
   TelemetryDeck:
     url: https://github.com/TelemetryDeck/SwiftSDK
     from: 2.14.2
@@ -159,6 +162,8 @@ targets:
     dependencies:
       - package: LocalfoxKit
         product: LocalfoxKit
+      - package: MCP
+        product: MCP
     settings:
       base:
         PRODUCT_NAME: localfox

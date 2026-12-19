@@ -54,6 +54,32 @@ struct CLITests {
         #expect(request.reusePort == 5173)
     }
 
+    @Test("MCP management requires an exact checkout and validates explicit mutations")
+    func mcpRequests() throws {
+        for args in [
+            ["getStatus"],
+            ["getURL", "relative"],
+            ["ensureRunning", "~/repo"],
+            ["ensureRunning", "/repo", "--service", "demo.localhost", "--reuse-port", "5173"],
+            ["stopService", "/repo", "--confirm"],
+            ["stopService", "/repo", "--service", "demo.localhost"],
+            ["routeExistingServer", "/repo", "--service", "demo.localhost"],
+            ["routeExistingServer", "/repo", "--reuse-port", "5173"]
+        ] {
+            #expect(throws: CLIError.self) { try CLIRequest(args, mcp: true) }
+        }
+        let args = ["routeExistingServer", "/repo/tree", "--service", "demo-tree.localhost", "--reuse-port", "5173"]
+        let main = project("/repo", "demo.localhost")
+        let tree = project("/repo/tree", "demo-tree.localhost")
+        let request = try CLIRequest(args, mcp: true)
+        #expect(throws: CLIError.self) { try CLIRequest(args) }
+        #expect(throws: CLIError.self) { try request.select(from: [main]) }
+        #expect(try request.select(from: [main, tree]) == tree.services)
+        let forged = Data(#"{"action":"stopService","directory":"/repo","confirmed":true}"#.utf8)
+        let unscopedStop = try JSONDecoder().decode(CLIRequest.self, from: forged)
+        #expect(throws: CLIError.self) { try unscopedStop.select(from: [main]) }
+    }
+
     @Test("Failure to scan for listeners is not treated as an empty result")
     func discoveryFailure() async {
         let finder = ExistingServerFinder(scanner: ListenerScanner(lsofPath: "/nonexistent/localfox-lsof"))
