@@ -340,6 +340,8 @@ struct ProjectSection: View {
     @Environment(AppState.self) private var state
     @State private var isConfirmingRemove = false
     @State private var isEditing = false
+    @State private var isPickingIcon = false
+    @State private var assets: [ProjectAsset] = []
     @State private var isHovering = false
 
     var body: some View {
@@ -369,10 +371,7 @@ struct ProjectSection: View {
                         .foregroundStyle(Theme.tertiaryText)
                         .help("Pinned to the top")
                 }
-                // Hidden rather than squeezed while the actions are up. Reserving
-                // room for four buttons leaves a 300pt sidebar rendering
-                // `~/Work/Wishfox/wishfox-api` as `…i`, and the path is worth
-                // more at rest than under the pointer.
+                // Give the path the full width when the actions are hidden.
                 Spacer(minLength: 8)
                 if let displayPath = project.displayPath {
                     Text(displayPath)
@@ -391,6 +390,16 @@ struct ProjectSection: View {
             }
             .contentShape(Rectangle())
             .onHover { isHovering = $0 }
+            .popover(isPresented: $isPickingIcon, arrowEdge: .bottom) {
+                IconPickerView(
+                    projectName: project.name,
+                    projectDirectory: project.directory,
+                    assets: assets,
+                    currentPath: project.iconURL?.path
+                ) { path in
+                    Task { await state.setIcon(path, for: project.id) }
+                }
+            }
 
             RowList(project.services) { service in
                 ServiceRow(
@@ -447,6 +456,15 @@ struct ProjectSection: View {
                 symbol: state.isPinned(project) ? "pin.slash" : "pin",
                 help: state.isPinned(project) ? "Unpin" : "Pin to top"
             ) { state.togglePin(project) }
+            IconButton(symbol: "photo", help: "Change icon") {
+                assets = state.projectAssets(for: project)
+                isPickingIcon = true
+            }
+            if state.hasIconOverride(project) {
+                IconButton(symbol: "arrow.uturn.backward", help: "Use the default icon") {
+                    Task { await state.setIcon(nil, for: project.id) }
+                }
+            }
             if let directory = project.directory {
                 IconButton(symbol: "folder", help: "Reveal in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([directory])

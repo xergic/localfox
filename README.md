@@ -174,6 +174,10 @@ In the dashboard, hover over a project and click the pencil. Click the trash ico
 a service or port route, then **Save Changes**. Localfox stops servers it started for
 removed services. To remove the last service, use **Remove project** on the project header.
 
+To change the project icon, hover over the project in the menu bar or dashboard and
+click the photo button. Pick a project image or **Choose File…**. The curved arrow
+restores the automatic icon.
+
 ## Port routes
 
 A port route gives a domain to something Localfox did not start. A Docker container, a

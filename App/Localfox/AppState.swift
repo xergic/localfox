@@ -435,11 +435,14 @@ final class AppState {
         assign(\.requests[service.id], nil)
     }
 
-    func setIcon(_ path: String?, for project: Project) async {
+    func setIcon(_ path: String?, for projectID: UUID) async {
+        // Search results can contain only a subset of the project's services.
+        guard let project = projects.first(where: { $0.id == projectID }) else { return }
         var edited = project
         edited.iconPath = path.map { edited.iconPathValue(for: URL(fileURLWithPath: $0)) }
+        guard edited.iconPath != project.iconPath else { return }
         do {
-            try await apply(edited, replacing: project)
+            try await persist(id: projectID, from: project, to: edited)
         } catch {
             report(error.localizedDescription)
         }
