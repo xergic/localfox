@@ -7,13 +7,17 @@ import LocalfoxKit
 /// lint limit.
 @MainActor
 extension AppState {
-    /// Run when the popover or the dashboard comes forward, never on the status
-    /// tick: an agent creates and removes worktrees while nobody is looking, and
-    /// the list only matters to somebody who is.
+    /// A CLI request that overlaps a dashboard refresh needs its results too.
     func refreshWorktrees() async {
-        guard !worktrees.isDiscovering, !isHeadlessRun else { return }
-        worktrees.isDiscovering = true
-        defer { worktrees.isDiscovering = false }
+        guard !isHeadlessRun else { return }
+        if let discovery = worktrees.discovery { return await discovery.value }
+        let discovery = Task { await discoverWorktrees() }
+        worktrees.discovery = discovery
+        await discovery.value
+        worktrees.discovery = nil
+    }
+
+    private func discoverWorktrees() async {
         let inputs = projects.compactMap { project in project.directory.map { (id: project.id, directory: $0) } }
         let searchPath = shellEnvironment?.path ?? ProcessInfo.processInfo.environment["PATH"]
         worktrees.listings = await Task.detached { Worktrees.read(inputs, searchPath: searchPath) }.value

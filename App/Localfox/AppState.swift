@@ -54,6 +54,7 @@ final class AppState {
 
     private let store: ProjectStore
     private let resolver = ShellEnvironmentResolver()
+    @ObservationIgnored private(set) var shellResolution: Task<Void, Never>?
     private(set) var runtime: ServiceRuntime?
     /// Not private only because the sharing half of `AppState` lives in
     /// `AppState+Sharing.swift`. Nothing outside this type touches it.
@@ -62,9 +63,9 @@ final class AppState {
     var routeWatcher: PortRouteWatcher?
     /// Command services routed to a server Localfox did not start. Not private: `AppState+Adoption.swift`.
     var adoptedServiceIDs: Set<UUID> = []
-    @ObservationIgnored var pendingStarts: [UUID: Task<ExistingServer?, Never>] = [:]
+    @ObservationIgnored var pendingStarts: [UUID: Task<ExistingServer?, Error>] = [:]
     @ObservationIgnored private var proxyWrite: Task<Void, Never>?
-    @ObservationIgnored private var isShuttingDown = false
+    @ObservationIgnored private(set) var isShuttingDown = false
     private(set) var servedRoutes: Set<ProxyRoute> = []
 
     init(store: ProjectStore = ProjectStore(), helperClient: HelperClient = HelperClient()) {
@@ -100,7 +101,7 @@ final class AppState {
 
         // Off the main actor's critical path: a broken rc file can make this
         // take the full timeout, and the project list should draw regardless.
-        Task { [resolver] in
+        shellResolution = Task { [resolver] in
             let resolved = (try? await resolver.resolve()) ?? ShellEnvironmentResolver.fallback()
             await MainActor.run { self.adopt(resolved) }
         }
@@ -219,18 +220,20 @@ final class AppState {
             assign(\.requests[service.id], nil)
             return
         }
+        guard let entries = try? await fetchRequests(for: service) else { return }
+        assign(\.requests[service.id], entries.isEmpty ? nil : entries)
+        lastResponses.record(entries.last, for: service.id)
+    }
+
+    func fetchRequests(for service: Service) async throws -> [AccessLogEntry] {
         let host = service.domain.value
-        guard let tail = try? await helperClient.accessLog(
-            host: host, lines: Self.requestLimit
-        ) else { return }
+        let tail = try await helperClient.accessLog(host: host, lines: Self.requestLimit)
         // Parsed off the main actor. `AppState` is `@MainActor`, and decoding a
         // hundred JSON objects on the main thread every two seconds is a visible
         // hitch spent on a panel that is only ever read.
-        let entries = await Task.detached {
+        return await Task.detached {
             AccessLogEntry.parse(tail: tail, host: host, limit: Self.requestLimit)
         }.value
-        assign(\.requests[service.id], entries.isEmpty ? nil : entries)
-        lastResponses.record(entries.last, for: service.id)
     }
 
     /// The helper already filters by host and returns only this many, so asking
@@ -304,7 +307,9 @@ final class AppState {
         switch service.kind {
         case .command:
             guard let runtime else { return }
-            await startCommand(service, projectName: project.name, runtime: runtime)
+            do {
+                try await startCommand(service, projectName: project.name, runtime: runtime)
+            } catch { report(error.localizedDescription) }
         case .portRoute:
             guard let routeWatcher, let port = service.portMode.fixedValue else { return }
             setStatus(.starting, for: service.id)
@@ -397,8 +402,6 @@ final class AppState {
     func project(owning serviceID: UUID) -> Project? {
         projects.first { $0.services.contains { $0.id == serviceID } } ?? worktreeParent(of: serviceID)
     }
-
-    // MARK: - Status
 
     func status(of service: Service) -> ServiceStatus {
         statuses[service.id] ?? .stopped

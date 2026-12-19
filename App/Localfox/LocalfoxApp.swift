@@ -117,6 +117,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Telemetry.setEnabled(Preferences().sharesUsageData)
         guard let request = SnapshotRenderer.request else {
             if let state = AppDelegate.state {
+                do {
+                    cli = try CLIChannel.listen { [weak state] request in
+                        guard let state else { return .failure("Localfox is closing.") }
+                        return await state.execute(request)
+                    }
+                } catch {
+                    state.report("Could not start the Localfox CLI. \(error.localizedDescription)")
+                }
                 state.notifier.activate()
                 Updater.shared.start(delegate: InstallGuard(state: state))
             }
@@ -135,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let state = AppDelegate.state else { return .terminateNow }
         guard !isTerminating else { return .terminateLater }
         isTerminating = true
+        cli?.cancel()
         Task { @MainActor in
             await state.stopEverything()
             NSApp.reply(toApplicationShouldTerminate: true)
@@ -142,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
+    private var cli: DispatchSourceRead?
     private var isTerminating = false
     /// Set by `LocalfoxApp.init`, because the delegate is created before the state is.
     @MainActor static var state: AppState?

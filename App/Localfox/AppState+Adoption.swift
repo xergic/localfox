@@ -18,13 +18,37 @@ extension AppState {
     }
 
     /// Stop or project removal can cancel a Start while the filesystem and socket scan is in flight.
-    func startCommand(_ service: Service, projectName: String, runtime: ServiceRuntime) async {
-        let lookup = Task { await existingServer(for: service, runtime: runtime) }
+    func startCommand(_ service: Service, projectName: String, runtime: ServiceRuntime, cli: CLIRequest? = nil) async throws {
+        let lookup = Task { try await existingServer(for: service, runtime: runtime, port: cli?.reusePort) }
         pendingStarts[service.id] = lookup
         setStatus(.starting, for: service.id)
-        let found = await lookup.value
+        defer {
+            if pendingStarts[service.id] == lookup {
+                pendingStarts.removeValue(forKey: service.id)
+                setStatus(.stopped, for: service.id)
+            }
+        }
+        let found = try await lookup.value
         guard pendingStarts[service.id] == lookup else { return }
-        let choice = found.map { ask(about: $0, for: service) } ?? .startAnother
+        let choice: Choice
+        if let cli {
+            guard self.service(id: service.id) == service else {
+                throw CLIError("Configuration changed. Check localfox list before retrying.")
+            }
+            if let port = cli.reusePort {
+                guard found?.port == port else {
+                    throw CLIError("No matching HTTP server on port \(port) in this service folder. Inspect the listener first.")
+                }
+                choice = .route
+            } else if let found {
+                throw CLIError("An HTTP server already runs on :\(found.port). Verify it before using "
+                               + "up --service \(service.domain) --reuse-port \(found.port).")
+            } else {
+                choice = .startAnother
+            }
+        } else {
+            choice = found.map { ask(about: $0, for: service) } ?? .startAnother
+        }
         // A modal panel runs its own event loop. Check again before acting on its answer.
         guard pendingStarts[service.id] == lookup else { return }
         pendingStarts.removeValue(forKey: service.id)
@@ -44,14 +68,14 @@ extension AppState {
         }
     }
 
-    private func existingServer(for service: Service, runtime: ServiceRuntime) async -> ExistingServer? {
+    private func existingServer(for service: Service, runtime: ServiceRuntime, port: Int?) async throws -> ExistingServer? {
         guard !isHeadlessRun, let directory = service.directory else { return nil }
-        return await ExistingServerFinder().find(
+        return try await ExistingServerFinder().findChecked(
             in: directory,
             excludingGroups: await runtime.ownedGroups(),
             excludingPorts: Set(statuses.values.compactMap(\.port)),
             excludingDirectories: worktreeDirectories(of: service),
-            host: service.domain.value
+            host: service.domain.value, port: port
         )
     }
 

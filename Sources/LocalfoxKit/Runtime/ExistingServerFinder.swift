@@ -19,16 +19,29 @@ public struct ExistingServerFinder: Sendable {
         excludingDirectories: [URL] = [],
         host: String? = nil
     ) async -> ExistingServer? {
+        try? await findChecked(in: directory, excludingGroups: excludingGroups, excludingPorts: excludingPorts,
+                               excludingDirectories: excludingDirectories, host: host)
+    }
+
+    /// Automated starts must distinguish a failed scan from an empty one.
+    public func findChecked(
+        in directory: URL,
+        excludingGroups: Set<pid_t>,
+        excludingPorts: Set<Int>,
+        excludingDirectories: [URL] = [],
+        host: String? = nil,
+        port: Int? = nil
+    ) async throws -> ExistingServer? {
         guard !Task.isCancelled else { return nil }
         let finder = self
-        let candidates = await Task.detached {
-            finder.scan(
+        let candidates = try await Task.detached {
+            try finder.scan(
                 in: directory.path,
                 excludingGroups: excludingGroups,
                 excludingPorts: excludingPorts,
                 excludingDirectories: excludingDirectories.map { Self.resolved($0.path) }
             )
-        }.value
+        }.value.filter { port == nil || $0.port == port }
         guard !candidates.isEmpty, !Task.isCancelled else { return nil }
         return await confirmedServer(in: candidates, host: host)
     }
@@ -82,8 +95,9 @@ public struct ExistingServerFinder: Sendable {
         excludingGroups: Set<pid_t>,
         excludingPorts: Set<Int>,
         excludingDirectories: [String]
-    ) -> [ExistingServer] {
-        guard let sockets = try? scanner.scan(), !sockets.isEmpty else { return [] }
+    ) throws -> [ExistingServer] {
+        let sockets = try scanner.scan()
+        guard !sockets.isEmpty else { return [] }
         var tree = ProcessTree(processes: inspector.processSkeleton())
         // The skeleton has no cwd or executable. Read them for the listeners and
         // their ancestors only, which is a handful of processes, not the machine.

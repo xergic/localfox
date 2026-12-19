@@ -54,7 +54,8 @@ its `--demo` popover screenshots, copied from `snapshots/popover-demo*.png`.
 | Path | Holds |
 |---|---|
 | `Sources/LocalfoxKit/` | The whole pipeline. No SwiftUI, no AppKit, no UI state. |
-| `Sources/localfox-run/` | CLI over the same pipeline. |
+| `Sources/localfox/`, `skills/localfox/` | Bundled CLI and agent skill. |
+| `Sources/localfox-run/` | Headless developer CLI. |
 | `App/Localfox/` | SwiftUI shell: `AppState`, views, theme. |
 | `App/Localfox/Telemetry.swift` | The only TelemetryDeck call site: typed signals and the opt-out switch. |
 | `Helper/Sources/` | The root LaunchDaemon. The security boundary. |
@@ -109,6 +110,12 @@ CaddyConfigBuilder → HelperProtocol (XPC) → CaddySupervisor → Caddy
 
 Every stage takes and returns plain `Sendable` value types. `localfox-run` drives the
 identical pipeline, so detection and runtime can be developed without the GUI.
+
+**The bundled `localfox` CLI uses the running app.** Only `detect` runs offline.
+`CLIChannel` carries typed requests over a per-user Unix socket. Use registered checkout
+roots and validated domains, keep ad-hoc commands and helper access out of the protocol,
+and return only allowlisted log fields. `up` requires an explicit domain and port to adopt
+an external server. Keep `skills/localfox/SKILL.md` and CLI help in sync.
 
 ## Rules
 
@@ -447,7 +454,7 @@ A registered project's linked git worktrees are discovered, never configured.
 worktree's services. `Worktrees` holds the result in memory and `AppState+Worktrees.swift` the
 lifecycle.
 
-**Discovery runs when a surface comes forward, never on a tick.** The popover's and the
+**Discovery runs on CLI requests and when a surface comes forward.** The popover's and the
 dashboard's `.task`, and the dashboard's `didBecomeActive`. Never on the status tick, and git is
 spawned off the main actor.
 

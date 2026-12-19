@@ -21,7 +21,7 @@ final class Worktrees {
     /// Opened by hand. A worktree with something running shows its rows anyway.
     var expanded: Set<String> = []
     @ObservationIgnored var listings: [UUID: Listing] = [:]
-    @ObservationIgnored var isDiscovering = false
+    @ObservationIgnored var discovery: Task<Void, Never>?
     /// `setStatus` asks who owns a service on every change, so this is a lookup, not a scan.
     @ObservationIgnored private var owners: [UUID: WorktreeCheckout] = [:]
 

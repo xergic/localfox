@@ -45,6 +45,48 @@ Remove it with `brew uninstall --cask localfox`. Add `--zap` to also remove its 
 data and remove its certificate authority from your login keychain. Without `--zap`, the
 helper stays loaded until you restart your Mac.
 
+## CLI and agent skill
+
+The app bundles both. Link them once so updates replace the underlying files automatically.
+
+```sh
+mkdir -p "$HOME/.local/bin" "$HOME/.agents/skills"
+ln -s /Applications/Localfox.app/Contents/Helpers/localfox "$HOME/.local/bin/localfox"
+ln -s /Applications/Localfox.app/Contents/Resources/skills/localfox "$HOME/.agents/skills/localfox"
+```
+
+For Claude Code use `~/.claude/skills` in place of `~/.agents/skills`. Add
+`~/.local/bin` to PATH if needed. Adjust the app path if installed elsewhere.
+
+```sh
+localfox detect . --json
+localfox list --json
+localfox up
+localfox url --service wishfox.localhost
+localfox requests --status 500 --json
+localfox down --service wishfox.localhost --confirm
+```
+
+`detect` works offline and only suggests services. Other commands talk to the
+running app through a private socket on your Mac. Open Localfox and register
+the project first. Use the exact project or linked worktree root as the
+working directory, or pass it after the command. `list` without a directory
+shows all checkouts. Add `--service NAME.localhost` to target one domain.
+
+- `up` keeps active services running. It reports accepted starts, which may
+  still be starting. Use `url` for ready, trusted HTTPS URLs. If one service
+  fails, earlier starts are kept. Check `list` before retrying.
+- If another HTTP server is already running in the folder, verify it first.
+  `localfox up --service wishfox.localhost --reuse-port 5173` routes that
+  specific listener without spawning anything. It fails if no match is found.
+- `requests` requires **Record requests** in preferences. It filters the
+  latest 100 entries per service and omits headers and query strings.
+- `down --confirm` stops **all** selected services and ends their shares.
+  For adopted servers and port routes, it removes only the route. Use
+  `--service` to avoid stopping unrelated services in the same project.
+- `--json` writes arrays to stdout. Service rows include `state`, `changed`,
+  `adopted` and, when ready, `url`. Errors go to stderr with a nonzero exit.
+
 ## Requirements for building
 
 - macOS 15 or newer, Apple Silicon
@@ -72,7 +114,8 @@ make archive  # ad hoc signed Release app and DMG into dist/
 | Path | Holds |
 |---|---|
 | `Sources/LocalfoxKit/` | The whole pipeline. No SwiftUI, no AppKit, no UI state. |
-| `Sources/localfox-run/` | CLI over the same pipeline. |
+| `Sources/localfox/` | Bundled CLI for the running app and offline detection. |
+| `Sources/localfox-run/` | Developer CLI over the headless pipeline. |
 | `App/Localfox/` | SwiftUI shell: `AppState`, views, theme. |
 | `App/Localfox/Telemetry.swift` | Anonymous usage signals through TelemetryDeck. |
 | `Helper/Sources/` | The root LaunchDaemon. The security boundary. |
