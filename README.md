@@ -277,10 +277,14 @@ setting from your Cloudflare dashboard instead.
 Localfox uses [TelemetryDeck](https://telemetrydeck.com/privacy/) for anonymous usage
 counts. It is on by default and sends:
 
-- A session start, with the app and macOS version.
+- A session start, and one signal on the first run.
 - That one of these happened: a project was added or removed, a service was started, the
   certificate was trusted or untrusted, the helper was installed, or a share was opened.
   Shares and installs carry only a coarse kind or outcome, such as `quick` or `success`.
+- Details the TelemetryDeck SDK adds to every signal: a random install ID, stored on your Mac and sent
+  hashed, the app and macOS version, Mac model, architecture, screen size, language, region, time
+  zone, appearance and accessibility settings, and usage totals such as the session count and the
+  date of the first session.
 
 It never sends domains, hostnames, ports, paths, project names, URLs, tunnel addresses,
 certificate fingerprints or error messages.
