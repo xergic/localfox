@@ -46,12 +46,10 @@ struct WorktreeSection: View {
                 .truncationMode(.middle)
                 .help(checkout.directory.path)
             Spacer(minLength: 8)
+            if isHovering || forcesHover { actions }
         }
         .padding(.horizontal, Theme.Metrics.listRowPaddingH)
         .padding(.vertical, 3)
-        .overlay(alignment: .trailing) {
-            if isHovering || forcesHover { actions }
-        }
         .contentShape(Rectangle())
         .onTapGesture { toggle() }
         .onHover { isHovering = $0 }
@@ -72,9 +70,8 @@ struct WorktreeSection: View {
                 NSWorkspace.shared.activateFileViewerSelecting([checkout.directory])
             }
         }
-        .padding(.leading, 6)
-        .background(Theme.toolbarBackground)
-        .padding(.trailing, Theme.Metrics.headerActionsInset)
+        .fixedSize()
+        .padding(-Theme.Metrics.headerActionOutset)
     }
 
     private var isOpen: Bool { forcesOpen || state.showsRows(of: checkout) }

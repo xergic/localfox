@@ -54,11 +54,9 @@ struct ProjectSection: View {
                     .help("Pinned to the top")
             }
             Spacer(minLength: 8)
-        }
-        .padding(Theme.Metrics.groupHeaderInsets)
-        .overlay(alignment: .trailing) {
             if isHovering || forcesHover { headerActions }
         }
+        .padding(Theme.Metrics.groupHeaderInsets)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .popover(isPresented: $isPickingIcon, arrowEdge: .bottom) {
@@ -103,11 +101,8 @@ struct ProjectSection: View {
                 }
             }
         }
-        // On the surface colour, so a long name running under the buttons is
-        // covered rather than drawn through them.
-        .padding(.leading, 6)
-        .background(Theme.toolbarBackground)
-        .padding(.trailing, Theme.Metrics.headerActionsInset)
+        .fixedSize()
+        .padding(-Theme.Metrics.headerActionOutset)
     }
 
     private var anyActive: Bool {

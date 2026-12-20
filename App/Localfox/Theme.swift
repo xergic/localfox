@@ -78,9 +78,8 @@ enum Theme {
         /// Where a row's text starts. Headers, search and footers line up on it.
         static let contentInset: CGFloat = listInset + listRowPaddingH
         static let groupHeaderInsets = EdgeInsets(top: 6, leading: listRowPaddingH, bottom: 4, trailing: listRowPaddingH)
-        /// Hover actions sit a little outside the text edge, so their glyphs and
-        /// not their hit areas line up with the path they cover.
-        static let headerActionsInset: CGFloat = listRowPaddingH - 4
+        /// Let button hit areas extend into the header padding without changing its height.
+        static let headerActionOutset: CGFloat = 4
         /// Inside a detail card, a little roomier than a row.
         static let cardPaddingH: CGFloat = 12
         static let cardPaddingV: CGFloat = 10
