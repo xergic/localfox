@@ -24,7 +24,7 @@ extension HTTPProbeError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notLoopback:
-            return "Portfox only inspects local services. Use a loopback URL such as http://localhost or http://127.0.0.1."
+            return "Localfox only inspects local services. Use a loopback URL such as http://localhost or http://127.0.0.1."
         case .notHTTP:
             return "The URL scheme must be http or https."
         case .timedOut:
