@@ -21,8 +21,7 @@ struct DashboardView: View {
 
     private func attach(_ window: NSWindow) {
         self.window = window
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        WindowPresenter.attach(window)
         window.isRestorable = false
         applyAppearance(to: window)
     }
@@ -35,7 +34,7 @@ struct DashboardView: View {
     }
 }
 
-/// Deliberately free of `NavigationSplitView`, `List`, `.toolbar` and
+/// Deliberately free of `NavigationSplitView`, `List`, `Table`, `.toolbar` and
 /// `.searchable`, all of which need a hosting window and render blank under
 /// `ImageRenderer`, which is how the design is reviewed.
 struct DashboardContent: View {
@@ -43,32 +42,80 @@ struct DashboardContent: View {
 
     var scrolls = true
     @State private var query = ""
-    @State private var isAddingProject = false
-    @State private var isAddingRoute = false
+    @State private var sort: TableSort?
+    @State private var paneHeight: CGFloat = Theme.Metrics.dashboardHeight
+    @State private var tableHeight: CGFloat = 240
+    @State private var actionsTarget: Service?
+    @AppStorage("dashboard.showsInspector") private var showsInspector = true
+    @State private var searchFocusRequest = 0
+    @State private var isRefreshing = false
+    @FocusState private var isTableFocused: Bool
 
     var body: some View {
         @Bindable var state = state
+        let rows = rows
+        let current = rows.first { $0.id == state.selectedServiceID } ?? rows.first
 
-        VStack(spacing: 0) {
-            topBar
-            Divider().overlay(Theme.separator)
-            HStack(spacing: 0) {
-                sidebar
-                    .frame(width: Theme.Metrics.sidebarWidth)
-                    .background(Theme.sidebarBackground)
-                Divider().overlay(Theme.separator)
-                detail
+        HStack(spacing: 0) {
+            DashboardSidebar(
+                scrolls: scrolls,
+                addProject: { state.presentedSheet = .project },
+                addRoute: { state.presentedSheet = .route }
+            )
+            .frame(width: Theme.Metrics.sidebarWidth)
+            .background {
+                if scrolls { SidebarMaterial() } else { Theme.sidebarBackground }
+            }
+            Divider()
+            VStack(spacing: 0) {
+                toolbar(count: rows.count, target: current?.service)
+                Divider()
+                banners
+                if state.dashboardScope == .setup {
+                    setupPage
+                } else if state.projects.isEmpty {
+                    emptyProjects
+                } else {
+                    services(rows, current: current)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Theme.background)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { paneHeight = $0 }
+        }
+        // The window hides its title bar, so the columns run up beneath it.
+        .ignoresSafeArea(.container, edges: .top)
+        .overlay {
+            if let actionsTarget {
+                QuickActions(service: actionsTarget, dismiss: dismissActions)
             }
         }
+        .background { if scrolls { shortcuts } }
         .task(id: state.versionDirectories) { await state.refreshVersions() }
-        .sheet(isPresented: $isAddingProject) {
-            AddProjectSheet().environment(state).allowsAppTermination()
+        // A response is only read when something started, never on a timer.
+        .task(id: state.runningCount) { await state.refreshLastResponses() }
+        .onChange(of: state.dashboardScope) { query = "" }
+        .onChange(of: current?.id) {
+            if actionsTarget != nil { dismissActions() }
         }
-        .sheet(isPresented: $isAddingRoute) {
-            AddRouteSheet().environment(state).allowsAppTermination()
+        .onChange(of: state.dashboardRevealRequest) {
+            query = ""
+            actionsTarget = nil
+            isTableFocused = true
         }
-        .sheet(item: $state.presentedPreferences, onDismiss: state.sheetDidDismiss) { category in
-            PreferencesSheet(category: category).environment(state).allowsAppTermination()
+        .sheet(item: $state.presentedSheet, onDismiss: state.sheetDidDismiss) { sheet in
+            Group {
+                switch sheet {
+                case .project: AddProjectSheet()
+                case .route: AddRouteSheet()
+                case .general: PreferencesSheet()
+                case .proxy: PreferencesSheet(category: .proxy)
+                case .agents: PreferencesSheet(category: .agents)
+                case .about: AboutSheet()
+                }
+            }
+            .environment(state)
+            .allowsAppTermination()
         }
         // The helper is approved in System Settings, outside this process, so
         // returning to Localfox is the only signal that anything changed.
@@ -78,315 +125,307 @@ struct DashboardContent: View {
             Task {
                 await state.refreshSetup()
                 await state.refreshWorktrees()
+                await state.refreshLastResponses()
             }
         }
     }
 
-    private var topBar: some View {
-        AppHeader {
-            ServiceSummary()
-        } trailing: {
+    private func dismissActions() {
+        actionsTarget = nil
+        isTableFocused = true
+    }
+
+    private var rows: [ServiceListing] {
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let shown = state.listings(matching: query)
+            .filter { state.includes($0, in: state.dashboardScope, searching: searching) }
+        return state.sorted(shown, by: sort)
+    }
+
+    private var title: String {
+        switch state.dashboardScope {
+        case .all: "All Services"
+        case .running: "Running"
+        case .attention: "Needs Attention"
+        case .shared: "Shared"
+        case .setup: "Local HTTPS"
+        case let .project(id): state.projects.first { $0.id == id }?.name ?? "Project"
+        case let .worktree(id):
+            state.worktrees.checkouts.values.joined().first { $0.id == id }?.label ?? "Worktree"
+        }
+    }
+
+    private func toolbar(count: Int, target: Service?) -> some View {
+        let isSetup = state.dashboardScope == .setup
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                Text(isSetup ? "Helper and certificate" : "\(count) \(count == 1 ? "service" : "services")")
+                    .font(.lfCaption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Spacer(minLength: 8)
             IconButton(
                 symbol: "plus",
                 help: "Add a project or route a port",
-                symbolSize: Theme.Metrics.headerSymbolSize,
-                frameSize: Theme.Metrics.headerButtonSize,
+                symbolSize: 14,
+                frameSize: 28,
                 filled: true
             ) {
                 popUpMenu([
-                    ("Add Project…", { isAddingProject = true }),
-                    ("Route a Port…", { isAddingRoute = true }),
+                    ("Add Project…", { state.presentedSheet = .project }),
+                    ("Route a Port…", { state.presentedSheet = .route }),
                 ])
             }
-
             IconButton(
-                symbol: "slider.horizontal.3",
-                help: "Preferences",
-                symbolSize: Theme.Metrics.headerSymbolSize,
-                frameSize: Theme.Metrics.headerButtonSize,
-                filled: true
-            ) { state.presentedPreferences = .general }
-        }
-        .padding(.horizontal, Theme.Metrics.barPaddingH)
-        .frame(height: 52)
-        .background(Theme.toolbarBackground)
-    }
-
-    private var sidebar: some View {
-        @Bindable var state = state
-        return VStack(spacing: 0) {
-            if state.projects.isEmpty {
-                VStack(spacing: 10) {
-                    EmptyStateView(
-                        symbol: "folder.badge.plus",
-                        message: "No projects yet",
-                        hint: "Add a project directory to get started"
-                    )
-                    ActionButton(title: "Add Project", symbol: "plus", isPrimary: true) {
-                        isAddingProject = true
-                    }
-                    ActionButton(title: "Route a Port", symbol: "arrow.left.arrow.right") {
-                        isAddingRoute = true
-                    }
+                symbol: "arrow.clockwise",
+                help: "Check setup and responses again",
+                symbolSize: 13,
+                frameSize: 28,
+                filled: true,
+                spins: isRefreshing
+            ) { refresh() }
+            if !isSetup {
+                IconButton(
+                    symbol: "rectangle.bottomthird.inset.filled",
+                    tint: showsInspector ? Theme.accent : Theme.secondaryText,
+                    help: showsInspector ? "Hide inspector (⌥⌘I)" : "Show inspector (⌥⌘I)",
+                    symbolSize: 15,
+                    frameSize: 28,
+                    filled: true
+                ) { showsInspector.toggle() }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                QuickActionsButton(isDisabled: target == nil) {
+                    if actionsTarget != nil { dismissActions() } else { actionsTarget = target }
                 }
-            } else {
-                SearchField(text: $query, prompt: "Search services, domains, ports", isLive: scrolls)
-                    .padding(.horizontal, Theme.Metrics.contentInset)
-                    .padding(.top, 12)
-                    .padding(.bottom, 6)
-                let sections = state.sections(matching: query)
-                if sections.isEmpty {
-                    EmptyStateView(symbol: "magnifyingglass", message: "No services match “\(query)”", hint: nil)
-                } else {
-                    Scrollable(scrolls: scrolls) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(sections, id: \.project.id) { section in
-                                ProjectSection(
-                                    project: section.project,
-                                    worktrees: section.worktrees,
-                                    selection: $state.selectedServiceID,
-                                    showsHoverActions: false,
-                                    showsRemove: true,
-                                    showsEdit: true,
-                                    opensWorktrees: !query.isEmpty
-                                )
-                            }
-                        }
-                        .padding(.horizontal, Theme.Metrics.listInset)
-                        .padding(.vertical, 6)
-                    }
-                }
+                SearchField(
+                    text: $query, prompt: "Search services", isLive: scrolls,
+                    focusRequest: searchFocusRequest, showsShortcut: true
+                )
+                    .frame(width: 202)
+                    .onKeyPress(.downArrow) { move(by: 1) }
+                    .onKeyPress(.upArrow) { move(by: -1) }
+                    .onKeyPress(.return) { activate() }
             }
-            Spacer(minLength: 0)
-            UpdateBanner()
-            Divider().overlay(Theme.separator)
-            HStack {
-                Text("\(state.projects.count) project\(state.projects.count == 1 ? "" : "s")")
-                    .font(.lfDetail)
-                    .foregroundStyle(Theme.tertiaryText)
-                Spacer()
-                Button {
-                    state.presentedPreferences = .agents
-                } label: {
-                    Label("Agent integrations", systemImage: "terminal")
-                        .font(.lfCaption.weight(.medium))
-                        .foregroundStyle(Theme.accentText)
-                }
-                .buttonStyle(AppControlStyle())
-                .help("Set up the CLI, agent skills and MCP connections")
-            }
-            .padding(.horizontal, Theme.Metrics.barPaddingH)
-            .padding(.vertical, Theme.Metrics.barPaddingV)
-            .background(Theme.toolbarBackground)
         }
+        .padding(.leading, 17)
+        .padding(.trailing, 12)
+        .frame(height: Theme.Metrics.toolbarHeight)
+        .background(Theme.card)
     }
 
     @ViewBuilder
-    private var detail: some View {
+    private var banners: some View {
+        if let error = state.lastError {
+            ErrorBanner(message: error) { state.clearError() }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+        }
+        if state.needsSetup, state.dashboardScope != .setup, !state.projects.isEmpty {
+            HStack(spacing: 8) {
+                Image(systemName: "lock.shield").foregroundStyle(Theme.warning)
+                Text(state.setupReason).font(.lfDetail)
+                Spacer()
+                ActionButton(title: "Open Setup", isPrimary: true) { state.dashboardScope = .setup }
+            }
+            .padding(.horizontal, 17)
+            .padding(.vertical, 8)
+            Divider()
+        }
+    }
+
+    private var setupPage: some View {
         Scrollable(scrolls: scrolls) {
             VStack(alignment: .leading, spacing: 18) {
-                if let error = state.lastError {
-                    ErrorBanner(message: error) { state.clearError() }
-                }
-                if let (project, service) = selected {
-                    ActionButton(title: "Local HTTPS", symbol: "chevron.left") { state.selectedServiceID = nil }
-                    ServiceDetailPane(
-                        service: service,
-                        project: project,
-                        worktreeLabel: state.worktrees.checkout(containing: service.id)?.label,
-                        scrolls: scrolls
-                    )
-                } else {
-                    SetupCard()
-                    DiagnosticsCard()
-                }
-                Spacer(minLength: 0)
+                SetupCard()
+                DiagnosticsCard()
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(Theme.Metrics.detailPadding)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var selected: (project: Project, service: Service)? {
-        guard let selection = state.selectedServiceID, let service = state.service(id: selection),
-              let project = state.project(owning: selection) else { return nil }
-        return (project, service)
-    }
-}
-
-/// The setup wall, which is the whole interface until HTTPS actually works.
-private struct SetupCard: View {
-    @Environment(AppState.self) private var state
-
-    var body: some View {
-        let blocker = HelperIdentity.registrationBlocker()
-        DetailCard(title: "Local HTTPS") {
-            VStack(alignment: .leading, spacing: 10) {
-                LabeledRow(label: "Helper", value: helperText, valueFont: .lfDetail, tint: helperTint)
-                CardDivider()
-                LabeledRow(label: "Certificate", value: trustText, valueFont: .lfDetail, tint: trustTint)
-
-                if state.needsSetup {
-                    Text(explanation)
-                        .font(.lfDetail)
-                        .foregroundStyle(Theme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
-                    if let blocker {
-                        CardDivider()
-                        Label(blocker.message, systemImage: "exclamationmark.triangle")
-                            .font(.lfDetail)
-                            .foregroundStyle(Theme.warning)
-                            .fixedSize(horizontal: false, vertical: true)
+    private var emptyProjects: some View {
+        Scrollable(scrolls: scrolls) {
+            VStack(spacing: 10) {
+                EmptyStateView(
+                    symbol: "folder.badge.plus",
+                    message: "No projects yet",
+                    hint: "Add a project directory to get started"
+                )
+                HStack {
+                    ActionButton(title: "Add Project", symbol: "plus", isPrimary: true) {
+                        state.presentedSheet = .project
+                    }
+                    ActionButton(title: "Route a Port", symbol: "arrow.left.arrow.right") {
+                        state.presentedSheet = .route
                     }
                 }
-                actions(registrationBlocked: blocker != nil).disabled(state.isChangingCertificate)
-                if let fingerprint = state.trust.identity?.fingerprint {
-                    CardDivider()
-                    LabeledRow(label: "Fingerprint", value: Self.grouped(fingerprint))
-                }
+                if state.needsSetup { SetupCard().padding(.top, 14) }
             }
+            .padding(Theme.Metrics.detailPadding)
         }
     }
 
-    /// One action per state, matching the remedy the state machine reports.
     @ViewBuilder
-    private func actions(registrationBlocked: Bool) -> some View {
-        HStack(spacing: 8) {
-            switch state.helper {
-            case .notRegistered:
-                ActionButton(title: "Install Helper", symbol: "arrow.down.circle", isPrimary: true) {
-                    Task { await state.installHelper() }
-                }
-                .disabled(registrationBlocked)
-            case .requiresApproval:
-                ActionButton(title: "Approve in System Settings", symbol: "gearshape", isPrimary: true) {
-                    state.openHelperApproval()
-                }
-            case .enabledButUnreachable, .versionMismatch:
-                ActionButton(title: "Reinstall Helper", symbol: "arrow.clockwise", isPrimary: true) {
-                    Task { await state.reinstallHelper() }
-                }
-                .disabled(registrationBlocked)
-            case .ready where !state.helper.isProxyRunning && state.trust.remedy != .regenerate:
-                retrySetup
-            case .ready:
-                switch state.trust.remedy {
-                case .install:
-                    ActionButton(title: "Trust Certificate", symbol: "checkmark.seal", isPrimary: true) {
-                        Task { await state.installCertificate() }
-                    }
-                case .reinstall, .repair, .regenerate:
-                    ActionButton(title: "Repair Certificate", symbol: "wrench", isPrimary: true) {
-                        Task { await state.installCertificate() }
-                    }
-                case .startProxy:
-                    retrySetup
-                case .none:
-                    EmptyView()
+    private func services(_ rows: [ServiceListing], current: ServiceListing?) -> some View {
+        ServiceTableHeader(sort: $sort)
+        Divider()
+        if rows.isEmpty {
+            VStack(spacing: 9) {
+                Image(systemName: query.isEmpty ? "server.rack" : "magnifyingglass")
+                    .font(.title)
+                    .foregroundStyle(Theme.secondaryText)
+                Text(query.isEmpty ? emptyMessage : "No matching services")
+                    .font(.headline)
+                if !query.isEmpty {
+                    Button("Clear Search") { query = "" }
+                } else if state.dashboardScope != .all {
+                    Button("Show All Services") { state.dashboardScope = .all }
                 }
             }
-
-            if state.trust.removalFingerprint != nil {
-                ActionButton(title: "Remove", tint: Theme.danger) {
-                    Task { await state.removeCertificate() }
-                }
-            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 44)
             Spacer(minLength: 0)
-        }
-        .padding(.top, 4)
-    }
-
-    private var retrySetup: some View {
-        ActionButton(title: "Retry HTTPS Setup", symbol: "arrow.clockwise", isPrimary: true) {
-            state.clearError()
-            Task { await state.refreshSetup(syncExistingRoutes: true) }
-        }
-    }
-
-    /// Grouped in fours, because a user comparing this against Keychain Access
-    /// is reading it a character at a time.
-    static func grouped(_ fingerprint: String) -> String {
-        stride(from: 0, to: fingerprint.count, by: 4).map {
-            let start = fingerprint.index(fingerprint.startIndex, offsetBy: $0)
-            let end = fingerprint.index(start, offsetBy: 4, limitedBy: fingerprint.endIndex)
-                ?? fingerprint.endIndex
-            return String(fingerprint[start..<end]).uppercased()
-        }.joined(separator: " ")
-    }
-
-    private var helperText: String {
-        switch state.helper {
-        case .notRegistered: "Not installed"
-        case .requiresApproval: "Waiting for approval"
-        case .enabledButUnreachable: "Not responding"
-        case let .versionMismatch(expected, found): "Version \(found), expected \(expected)"
-        case let .ready(version, running): "Ready \(version)\(running ? ", proxy up" : "")"
+        } else {
+            table(rows, current: current)
+            if let current, showsInspector {
+                Divider()
+                Scrollable(scrolls: scrolls) {
+                    ServiceDetailPane(
+                        service: current.service,
+                        project: current.project,
+                        worktreeLabel: current.checkout?.label,
+                        scrolls: scrolls
+                    )
+                    .padding(.horizontal, Theme.Metrics.detailPadding)
+                    .padding(.vertical, 15)
+                }
+                // Another service starts at the top, not where this one was scrolled to.
+                .id(current.id)
+                .frame(maxHeight: .infinity, alignment: .top)
+            }
         }
     }
 
-    private var helperTint: Color {
-        state.helper.canServe ? Theme.success : Theme.warning
-    }
-
-    private var trustText: String {
-        switch state.trust {
-        case .notGenerated: "Not created yet"
-        case .notInstalled: "Not installed"
-        case .installedNotTrusted: "Installed but not trusted"
-        case .stale: "An older certificate is installed"
-        case .expired: "Expired"
-        case .trusted: "Trusted"
+    private var emptyMessage: String {
+        switch state.dashboardScope {
+        case .attention: "No services need attention"
+        case .running: "No services are running"
+        case .shared: "No services are shared"
+        default: "No services in this view"
         }
     }
 
-    private var trustTint: Color {
-        state.trust.isUsable ? Theme.success : Theme.warning
+    private func table(_ rows: [ServiceListing], current: ServiceListing?) -> some View {
+        ScrollViewReader { proxy in
+            MeasuredScrollView(height: $tableHeight, maximum: showsInspector ? max(130, paneHeight * 0.42) : nil, scrolls: scrolls) {
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, listing in
+                        ServiceTableRow(
+                            listing: listing,
+                            isSelected: listing.id == current?.id,
+                            isStriped: index % 2 == 1
+                        )
+                        .onTapGesture {
+                            state.selectedServiceID = listing.id
+                            isTableFocused = true
+                        }
+                        .contextMenu { ServiceMenu(service: listing.service) }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .onChange(of: current?.id, initial: true) {
+                if let current { proxy.scrollTo(current.id) }
+            }
+            .onChange(of: sort) {
+                if let current { proxy.scrollTo(current.id) }
+            }
+            .onChange(of: showsInspector) {
+                if let current { proxy.scrollTo(current.id) }
+            }
+        }
+        .focusable(scrolls)
+        .focusEffectDisabled()
+        .focused($isTableFocused)
+        .defaultFocus($isTableFocused, true)
+        .onKeyPress(.downArrow) { move(by: 1) }
+        .onKeyPress(.upArrow) { move(by: -1) }
+        .onKeyPress(.return) { activate() }
+        .onKeyPress(phases: .down) { press in
+            guard actionsTarget == nil, press.modifiers.contains(.command), let service = currentService else { return .ignored }
+            // A stopped row disappears from Running. Its replacement is a preview,
+            // not an explicit target for a second destructive shortcut.
+            if press.key == .delete, service.id == state.selectedServiceID, state.status(of: service).canStop {
+                Task { await state.stop(service) }
+                return .handled
+            }
+            if press.key == "r", let directory = service.directory {
+                NSWorkspace.shared.activateFileViewerSelecting([directory])
+                return .handled
+            }
+            return .ignored
+        }
     }
 
-    /// Localfox has no unprivileged fallback, so this explains the wall rather
-    /// than quietly serving on another port.
-    private var explanation: String {
-        if !state.helper.canServe {
-            return """
-            Localfox serves on ports 80 and 443, which macOS reserves for root. \
-            Its helper runs as a background service you approve once in System \
-            Settings under Login Items & Extensions.
-            """
+    /// Command-F, which no visible control owns.
+    private var shortcuts: some View {
+        Button("Search") { searchFocusRequest += 1 }
+            .keyboardShortcut("f", modifiers: .command)
+            .opacity(0)
+            .accessibilityHidden(true)
+    }
+
+    private var currentService: Service? {
+        let rows = rows
+        return (rows.first { $0.id == state.selectedServiceID } ?? rows.first)?.service
+    }
+
+    private func move(by step: Int) -> KeyPress.Result {
+        let rows = rows
+        guard actionsTarget == nil, !rows.isEmpty else { return .ignored }
+        let current = rows.firstIndex { $0.id == state.selectedServiceID } ?? 0
+        state.selectedServiceID = rows[(current + step + rows.count) % rows.count].id
+        return .handled
+    }
+
+    /// Return opens a running service and starts a stopped one, as in the popover.
+    private func activate() -> KeyPress.Result {
+        guard actionsTarget == nil, let service = currentService else { return .ignored }
+        if let url = state.url(for: service) {
+            NSWorkspace.shared.open(url)
+        } else if state.status(of: service).canStart {
+            Task { await state.start(service) }
+        } else {
+            return .ignored
         }
-        if !state.helper.isProxyRunning {
-            return "The helper is ready. Retry HTTPS setup to start the proxy on ports 80 and 443."
+        return .handled
+    }
+
+    private func refresh() {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        Task {
+            await state.refreshSetup()
+            await state.refreshWorktrees()
+            await state.refreshLastResponses()
+            isRefreshing = false
         }
-        return """
-        Localfox issues certificates from its own local authority. Trusting it \
-        once is what makes https:// work without a browser warning.
-        """
     }
 }
 
-/// Collapsed by default. The PATH answers exactly one question, "why was my
-/// command not found", and the failure that raises it now prints the PATH itself,
-/// so this is the second place to look rather than the first thing the window shows.
-private struct DiagnosticsCard: View {
-    @Environment(AppState.self) private var state
-    @State private var isExpanded = false
-
-    var body: some View {
-        DetailCard(title: "Diagnostics", isExpanded: $isExpanded) {
-            if let environment = state.shellEnvironment {
-                VStack(alignment: .leading, spacing: 8) {
-                    LabeledRow(label: "Shell", value: environment.shell)
-                    CardDivider()
-                    PathList(entries: environment.pathEntries)
-                }
-            } else {
-                Text("Reading your login shell…")
-                    .font(.lfDetail)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-        }
+/// The sidebar's vibrancy, which `ImageRenderer` cannot draw.
+private struct SidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        return view
     }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 /// A titled group of facts, one step up from the surface.

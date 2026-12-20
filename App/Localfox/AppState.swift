@@ -34,10 +34,12 @@ final class AppState {
     /// Held here rather than in the dashboard's own state, because the popover
     /// asks for the sheet on a window that does not exist yet.
     var selectedServiceID: UUID?
-    var presentedPreferences: PreferencesCategory?
+    var presentedSheet: DashboardSheet?
+    var dashboardScope = DashboardScope.all
+    var dashboardRevealRequest = 0
     var isChangingCertificate = false
     @ObservationIgnored var updateCheckQueued = false
-    /// Bound to the menu bar window, so the global shortcut can open it.
+    /// Suppress service notifications while the menu is visible.
     var isMenuPresented = false
     @ObservationIgnored private var trustCheckID = UUID()
     private(set) var trust: RootCAStatus = .notGenerated

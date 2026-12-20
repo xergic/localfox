@@ -10,9 +10,7 @@ struct ServiceDetailPane: View {
     var scrolls = true
 
     @Environment(AppState.self) private var state
-    @State private var confirmsShare = false
-    /// Which share the user asked for, held across the confirmation.
-    @State private var pendingMode: ShareMode = .quick
+    @State private var showsQRCode = false
 
     enum ShareMode: Hashable {
         case quick
@@ -33,73 +31,14 @@ struct ServiceDetailPane: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             header
-            actions
-            if case let .running(pid, port, family) = status {
-                HStack(spacing: 0) {
-                    metric("State", status.title, tint: status.tint)
-                    CardDivider()
-                    metric("Proxying", "\(family.loopbackHost):\(port)")
-                    if let pid {
-                        CardDivider()
-                        metric("PID", String(pid))
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 12)
-                .background(CardBackground())
-            }
-            HStack(alignment: .top, spacing: 16) {
-                DetailCard(title: "Configuration") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        switch service.kind {
-                        case .command:
-                            LabeledRow(label: "Framework", value: service.framework.displayName, valueFont: .lfDetail)
-                            CardDivider()
-                            if let version = state.version(for: service) {
-                                LabeledRow(label: "Version", value: version)
-                                CardDivider()
-                            }
-                            LabeledRow(label: "Command", value: service.command)
-                        case .portRoute:
-                            LabeledRow(label: "Kind", value: "Port route", valueFont: .lfDetail)
-                        }
-                        if let directory = service.directory {
-                            CardDivider()
-                            LabeledRow(label: "Directory", value: directory.path)
-                        }
-                    }
-                }
-                DetailCard(title: "Routing") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if !status.isRunning {
-                            LabeledRow(label: "State", value: status.title, valueFont: .lfDetail, tint: status.tint)
-                            CardDivider()
-                        }
-                        LabeledRow(label: "Domain", value: service.domain.value)
-                        CardDivider()
-                        LabeledRow(label: "Port", value: portDescription, valueFont: .lfDetail)
-                        if tunnel != .off {
-                            CardDivider()
-                            publicRow
-                        }
-                    }
-                }
-            }
-
-            if state.isAdopted(service) {
-                Text("Routing to an existing server. To share it publicly, start the service from Localfox.")
-                    .font(.lfDetail)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-
-            if case let .waiting(port) = status {
-                DetailCard(title: "Waiting for the port") {
-                    Text(Self.explainWaiting(port: port))
-                        .font(.lfDetail)
-                        .foregroundStyle(Theme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+            explanation
+            HStack(alignment: .top, spacing: 24) {
+                FactList(facts: configurationFacts)
+                VStack(spacing: 0) {
+                    FactList(facts: routingFacts)
+                    if tunnel != .off { publicRow }
                 }
             }
 
@@ -126,8 +65,8 @@ struct ServiceDetailPane: View {
                 }
             }
 
-            requestsCard
             if service.kind == .command { logs }
+            requestsCard
         }
         // Polls only while this pane is on screen, and restarts when the pane
         // moves to another service. The access log is read over XPC, so a
@@ -138,21 +77,175 @@ struct ServiceDetailPane: View {
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
             }
         }
-        .confirmationDialog(
-            "Share \(service.name) on the public internet?",
-            isPresented: $confirmsShare,
-            titleVisibility: .visible
-        ) {
-            Button("Share Publicly", role: .destructive) { confirmedShare() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(pendingMode.warning)
-        }
     }
 
     private var status: ServiceStatus { state.status(of: service) }
 
     private var tunnel: TunnelStatus { state.tunnel(of: service) }
+
+    private var header: some View {
+        // The buttons drop under the name when a narrow window cannot hold both.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 11) {
+                identity
+                Spacer(minLength: 12)
+                actions
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                identity
+                actions
+            }
+        }
+    }
+
+    private var identity: some View {
+        HStack(spacing: 11) {
+            ServiceIconView(type: service.framework, isPortRoute: service.kind == .portRoute, size: Theme.Metrics.detailIcon)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(service.name)
+                    .font(.system(size: 18, weight: .semibold))
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Image(systemName: "lock")
+                        .font(.system(size: 10))
+                    Text("https://\(service.domain.value)")
+                        .font(.system(size: 12.5))
+                        .lineLimit(1)
+                        .textSelection(.enabled)
+                }
+                .foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 7) {
+            if status.canStart {
+                ActionButton(title: "Start", symbol: "play.fill", isPrimary: true) {
+                    Task { await state.start(service) }
+                }
+            }
+            if let url = state.url(for: service) {
+                ActionButton(title: "Open", symbol: "arrow.up.right.square", isPrimary: true) { NSWorkspace.shared.open(url) }
+            }
+            if let url = service.url {
+                ActionButton(title: "Copy URL", symbol: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
+            }
+            if status.canStop, status.isActive, !state.isAdopted(service) {
+                ActionButton(title: "Restart", symbol: "arrow.clockwise") {
+                    Task { await state.restart(service) }
+                }
+            }
+            share
+            if status.canStop {
+                ActionButton(title: "Stop", symbol: "stop.fill", tint: Theme.danger) {
+                    Task { await state.stop(service) }
+                }
+            }
+        }
+        .opacity(status == .stopping ? 0.5 : 1)
+    }
+
+    /// Only while running: a tunnel needs the discovered port, and under Auto
+    /// that does not exist until the dev server has bound it.
+    @ViewBuilder
+    private var share: some View {
+        if status.isRunning, service.kind == .command, !state.isAdopted(service) {
+            let modes = state.shareModes(for: service)
+            if tunnel.isLive {
+                ActionButton(
+                    title: "Stop Sharing",
+                    symbol: "antenna.radiowaves.left.and.right.slash",
+                    tint: Theme.danger
+                ) {
+                    Task { await state.unshare(service) }
+                }
+            } else if modes.count > 1 {
+                // A menu only once there is a choice to make. With nothing
+                // else configured there is exactly one thing Share can do,
+                // and a one-item menu is a button with an extra click.
+                ShareMenu(modes: modes, isTransitioning: tunnel.isTransitioning) { state.requestShare(service, mode: $0) }
+            } else {
+                ActionButton(
+                    title: tunnel.isTransitioning ? "Sharing…" : "Share",
+                    symbol: "antenna.radiowaves.left.and.right"
+                ) {
+                    state.requestShare(service, mode: .quick)
+                }
+                .disabled(tunnel.isTransitioning)
+            }
+        }
+    }
+
+    private var explanation: some View {
+        let note = note
+        return HStack(spacing: 7) {
+            Image(systemName: note.symbol)
+            Text(note.text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: 12.5))
+        .foregroundStyle(note.tint)
+    }
+
+    private var note: Note {
+        let warning = "exclamationmark.triangle"
+        switch status {
+        case .failed:
+            return Note(warning, "Startup failed. Check the output below for details.", Theme.danger)
+        case let .waiting(port):
+            return Note("clock", Self.explainWaiting(port: port), Theme.secondaryText)
+        case .running:
+            let entry = state.lastResponses.entries[service.id]
+            if let entry, entry.statusClass == .serverError {
+                return Note(warning, "The service is running. The last request returned HTTP \(entry.status).", Theme.danger)
+            }
+            if state.isAdopted(service) {
+                return Note(
+                    "info.circle",
+                    "Routing to an existing server. To share it publicly, start the service from Localfox.",
+                    Theme.secondaryText
+                )
+            }
+            let request = entry.map { " The last request returned \(ResponseText.short($0))." } ?? ""
+            let https = state.trust.isUsable ? "Local HTTPS is trusted." : "Local HTTPS is not trusted yet."
+            return Note("info.circle", https + request, Theme.secondaryText)
+        case .stopped:
+            return Note("info.circle", "Start this service to make the domain available.", Theme.secondaryText)
+        case .starting, .stillStarting:
+            return Note("clock", "Waiting for the server to open a port.", Theme.secondaryText)
+        case .stopping:
+            return Note("clock", "Stopping.", Theme.secondaryText)
+        }
+    }
+
+    private var configurationFacts: [(String, String)] {
+        var facts: [(String, String)] = []
+        switch service.kind {
+        case .command:
+            facts.append(("Framework", service.framework.displayName))
+            if let version = state.version(for: service) { facts.append(("Version", version)) }
+            facts.append(("Command", service.command))
+        case .portRoute:
+            facts.append(("Kind", "Port route"))
+        }
+        if let directory = service.directory {
+            facts.append(("Directory", (directory.path as NSString).abbreviatingWithTildeInPath))
+        }
+        facts.append(("Project", project.name))
+        if let worktreeLabel { facts.append(("Worktree", worktreeLabel)) }
+        return facts
+    }
+
+    private var routingFacts: [(String, String)] {
+        var facts = [("State", status.title)]
+        if case let .running(pid, port, family) = status {
+            facts.append(("Target", "\(family.loopbackHost):\(port)"))
+            facts.append(("Process ID", pid.map(String.init) ?? "–"))
+        }
+        facts.append(("Port", portDescription))
+        if tunnel == .off { facts.append(("Public link", "Off")) }
+        return facts
+    }
 
     @ViewBuilder
     private var publicRow: some View {
@@ -160,48 +253,16 @@ struct ServiceDetailPane: View {
         case .off:
             EmptyView()
         case .starting:
-            LabeledRow(label: "Public URL", value: "Opening tunnel…", valueFont: .lfDetail, tint: Theme.accentText)
+            FactRow(label: "Public link", value: "Opening tunnel…")
         case let .live(url):
-            HStack(spacing: 6) {
-                LabeledRow(label: "Public URL", value: url.absoluteString, tint: Theme.publicShare)
-                IconButton(symbol: "doc.on.doc", help: "Copy public URL") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(url.absoluteString, forType: .string)
-                }
+            FactRow(label: "Public link", value: url.absoluteString, tint: Theme.publicShare) {
+                IconButton(symbol: "doc.on.doc", help: "Copy public URL") { Pasteboard.copy(url.absoluteString) }
+                IconButton(symbol: "qrcode", help: "Open the public URL on your phone") { showsQRCode = true }
+                    .popover(isPresented: $showsQRCode, arrowEdge: .bottom) { QRCodeView(url: url) }
             }
         case let .failed(message):
-            LabeledRow(label: "Public URL", value: message, valueFont: .lfDetail, tint: Theme.danger)
+            FactRow(label: "Public link", value: message, tint: Theme.danger)
         }
-    }
-
-    private func confirmedShare() {
-        Task { await start(pendingMode) }
-    }
-
-    private func requestShare(_ mode: ShareMode) {
-        guard status.isRunning else { return }
-        pendingMode = mode
-        if state.preferences.warnsBeforeSharing {
-            confirmsShare = true
-        } else {
-            Task { await start(mode) }
-        }
-    }
-
-    private func start(_ mode: ShareMode) async {
-        switch mode {
-        case .quick: await state.share(service)
-        case .named: await state.shareNamed(service)
-        case .ssh: await state.shareSSH(service)
-        }
-    }
-
-    /// The modes beyond Quick that this service actually has configured.
-    private var extraModes: [ShareMode] {
-        var modes: [ShareMode] = []
-        if state.tunnelTargets.isConfigured(service.id) { modes.append(.named) }
-        if state.tunnelTargets.ssh(for: service.id) != nil { modes.append(.ssh) }
-        return modes
     }
 
     private var portDescription: String {
@@ -216,125 +277,36 @@ struct ServiceDetailPane: View {
         }
     }
 
-    private func metric(_ label: String, _ value: String, tint: Color = Theme.primaryText) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.lfCaption).foregroundStyle(Theme.secondaryText)
-            Text(value)
-                .font(.system(size: 16, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(tint)
-                .textSelection(.enabled)
-        }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            ServiceIconView(type: service.framework, isPortRoute: service.kind == .portRoute, size: Theme.Metrics.detailIcon)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(service.name)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(Theme.primaryText)
-                    TintedBadge(text: "Project: \(project.name)", tint: Theme.secondaryText, fixesSize: false)
-                    if let worktreeLabel {
-                        TintedBadge(text: "Worktree: \(worktreeLabel)", tint: Theme.secondaryText, fixesSize: false)
-                    }
-                }
-                Text("https://\(service.domain.value)")
-                    .font(.lfSubtitle)
-                    .foregroundStyle(Theme.secondaryText)
-                    .textSelection(.enabled)
-            }
-            Spacer(minLength: 12)
-
-            LastResponsePill(service: service)
-        }
-    }
-
-    private var actions: some View {
-        HStack(spacing: 8) {
-            if status.canStart {
-                ActionButton(title: "Start", symbol: "play.fill", isPrimary: true) {
-                    Task { await state.start(service) }
-                }
-            }
-            if let url = state.url(for: service) {
-                ActionButton(title: "Open", symbol: "globe", isPrimary: status.isRunning) { NSWorkspace.shared.open(url) }
-            }
-            if let url = service.url {
-                ActionButton(title: "Copy URL", symbol: "doc.on.doc") { Pasteboard.copy(url.absoluteString) }
-            }
-            if status.canStop, status.isActive, !state.isAdopted(service) {
-                ActionButton(title: "Restart", symbol: "arrow.clockwise") {
-                    Task { await state.restart(service) }
-                }
-            }
-
-            // Only while running: a tunnel needs the discovered port, and under
-            // Auto that does not exist until the dev server has bound it.
-            if status.isRunning, service.kind == .command, !state.isAdopted(service) {
-                if tunnel.isLive {
-                    ActionButton(
-                        title: "Stop Sharing",
-                        symbol: "antenna.radiowaves.left.and.right.slash",
-                        tint: Theme.danger
-                    ) {
-                        Task { await state.unshare(service) }
-                    }
-                } else if !extraModes.isEmpty {
-                    // A menu only once there is a choice to make. With nothing
-                    // else configured there is exactly one thing Share can do,
-                    // and a one-item menu is a button with an extra click.
-                    ShareMenu(
-                        extraModes: extraModes,
-                        isTransitioning: tunnel.isTransitioning,
-                        onSelect: requestShare
-                    )
-                } else {
-                    ActionButton(
-                        title: tunnel.isTransitioning ? "Sharing…" : "Share",
-                        symbol: "antenna.radiowaves.left.and.right"
-                    ) {
-                        requestShare(.quick)
-                    }
-                    .disabled(tunnel.isTransitioning)
-                }
-            }
-            Spacer(minLength: 8)
-            if status.canStop {
-                ActionButton(title: "Stop", symbol: "stop.fill", tint: Theme.danger) {
-                    Task { await state.stop(service) }
-                }
-            }
-        }
-        .opacity(status == .stopping ? 0.5 : 1)
-    }
-
     @ViewBuilder
     private var requestsCard: some View {
         let entries = state.requests(for: service)
-        DetailCard(title: "Requests") {
-            if !state.preferences.recordsRequests {
-                Text("Turn on Record requests in Preferences to see traffic here.")
-                    .font(.lfDetail)
-                    .foregroundStyle(Theme.tertiaryText)
-            } else if entries.isEmpty {
-                Text(status.isRunning ? "No requests yet." : "Start the service to see its requests.")
-                    .font(.lfDetail)
-                    .foregroundStyle(Theme.tertiaryText)
-            } else {
-                Scrollable(scrolls: scrolls) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        // Newest first: the reason to open this panel is always
-                        // the request that just happened.
-                        ForEach(entries.reversed()) { entry in
-                            RequestRow(entry: entry)
+        if status != .stopped || !entries.isEmpty || !state.preferences.recordsRequests {
+            DetailCard(title: "Requests") {
+                if !state.preferences.recordsRequests {
+                    HStack {
+                        Text("Request logging is off.")
+                            .font(.lfDetail)
+                            .foregroundStyle(Theme.secondaryText)
+                        Spacer()
+                        Button("Open Proxy Settings…") { state.presentedSheet = .proxy }
+                            .controlSize(.small)
+                    }
+                } else if entries.isEmpty {
+                    Text(status.isRunning ? "Open the service to see requests here." : "No requests yet.")
+                        .font(.lfDetail)
+                        .foregroundStyle(Theme.secondaryText)
+                } else {
+                    Scrollable(scrolls: scrolls) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            // Newest first: the reason to open this panel is always
+                            // the request that just happened.
+                            ForEach(entries.reversed()) { entry in
+                                RequestRow(entry: entry)
+                            }
                         }
                     }
+                    .frame(maxHeight: scrolls ? 200 : nil)
                 }
-                .frame(maxHeight: scrolls ? 200 : nil)
             }
         }
     }
@@ -342,13 +314,15 @@ struct ServiceDetailPane: View {
     @ViewBuilder
     private var logs: some View {
         let text = state.log(for: service)
-        DetailCard(title: "Output") {
-            if text.isEmpty {
-                Text(status.canStop ? "No output yet." : "Start the service to see its output.")
-                    .font(.lfDetail)
-                    .foregroundStyle(Theme.tertiaryText)
-            } else {
-                LogText(text: text, scrolls: scrolls)
+        if status != .stopped || !text.isEmpty {
+            DetailCard(title: "Output") {
+                if text.isEmpty {
+                    Text("No output yet.")
+                        .font(.lfDetail)
+                        .foregroundStyle(Theme.secondaryText)
+                } else {
+                    LogText(text: text, scrolls: scrolls)
+                }
             }
         }
     }
@@ -387,14 +361,13 @@ struct ServiceDetailPane: View {
 
 /// Share, with every configured tunnel kind behind it.
 private struct ShareMenu: View {
-    let extraModes: [ServiceDetailPane.ShareMode]
+    let modes: [ServiceDetailPane.ShareMode]
     let isTransitioning: Bool
     let onSelect: (ServiceDetailPane.ShareMode) -> Void
 
     var body: some View {
         Menu {
-            Button(ServiceDetailPane.ShareMode.quick.title) { onSelect(.quick) }
-            ForEach(extraModes, id: \.self) { mode in
+            ForEach(modes, id: \.self) { mode in
                 Button(mode.title) { onSelect(mode) }
             }
         } label: {
@@ -411,6 +384,64 @@ private struct ShareMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(isTransitioning)
+    }
+}
+
+/// The one line under the header that says how the service is doing.
+private struct Note {
+    let symbol: String
+    let text: String
+    let tint: Color
+
+    init(_ symbol: String, _ text: String, _ tint: Color) {
+        (self.symbol, self.text, self.tint) = (symbol, text, tint)
+    }
+}
+
+/// Label and value rows divided by hairlines.
+private struct FactList: View {
+    let facts: [(String, String)]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(facts, id: \.0) { label, value in
+                FactRow(label: label, value: value)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct FactRow<Accessory: View>: View {
+    let label: String
+    let value: String
+    var tint: Color = Theme.primaryText
+    @ViewBuilder let accessory: () -> Accessory
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 8) {
+                Text(label).foregroundStyle(Theme.secondaryText)
+                Spacer(minLength: 8)
+                Text(value)
+                    .monospacedDigit()
+                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .help(value)
+                accessory()
+            }
+            .font(.system(size: 12.5))
+            .frame(height: 26)
+        }
+    }
+}
+
+extension FactRow where Accessory == EmptyView {
+    init(label: String, value: String, tint: Color = Theme.primaryText) {
+        self.init(label: label, value: value, tint: tint) { EmptyView() }
     }
 }
 

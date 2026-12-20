@@ -109,7 +109,7 @@ struct AddRouteSheet: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Theme.primaryText)
                 Text("Give a port Localfox does not start a .localhost domain")
-                    .font(.lfSubtitle)
+                    .font(.lfCaption)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
             }

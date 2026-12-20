@@ -1,7 +1,6 @@
 import AppKit
 import KeyboardShortcuts
 import LocalfoxKit
-import MenuBarExtraAccess
 import SwiftUI
 
 @main
@@ -17,33 +16,11 @@ struct LocalfoxApp: App {
             guard let service = state.service(id: serviceID) else { return }
             Task { await state.restart(service) }
         }
-        KeyboardShortcuts.onKeyUp(for: .togglePopover) {
-            // An `LSUIElement` app is never active on its own, and an inactive
-            // app's window cannot take the keystrokes meant for the search field.
-            NSApp.activate()
-            state.isMenuPresented.toggle()
-        }
     }
 
-    var body: some Scene {
-        MenuBarExtra {
-            MenuView()
-                .environment(state)
-                .task {
-                    await state.load()
-                    await state.refreshWorktrees()
-                }
-        } label: {
-            MenuBarLabel(runningCount: state.runningCount)
-        }
-        // SwiftUI has no API to open its own menu bar window, and on macOS 27
-        // clicking the status button from code no longer does it either.
-        .menuBarExtraAccess(isPresented: $state.isMenuPresented)
-        // `.window` is what makes this a custom-drawn popover rather than an
-        // NSMenu, which cannot host arbitrary SwiftUI.
-        .menuBarExtraStyle(.window)
+    @Environment(\.openWindow) private var openWindow
 
-        // A single Window, not a WindowGroup: there is only ever one dashboard.
+    var body: some Scene {
         Window("Localfox", id: WindowPresenter.dashboardSceneID) {
             DashboardView()
                 .environment(state)
@@ -57,13 +34,33 @@ struct LocalfoxApp: App {
         .defaultPosition(.center)
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
+        .defaultLaunchBehavior(.suppressed)
+        .onChange(of: delegate.isReady, initial: true) {
+            guard delegate.isReady else { return }
+            WindowPresenter.install(state: state, openWindow: openWindow)
+            KeyboardShortcuts.onKeyUp(for: .togglePopover) {
+                WindowPresenter.togglePopover()
+            }
+        }
+        .onChange(of: state.runningCount) { _, count in
+            WindowPresenter.setCount(count)
+        }
         .restorationBehavior(.disabled)
         .commands {
-            // The app is LSUIElement so this menu is never drawn. It still
-            // matters, because NSApplication.sendEvent offers every key-down to
-            // the main menu whether or not it is visible, and without these
-            // items Cmd+C, Cmd+V, Cmd+A and Cmd+Z do nothing in a text field.
             TextEditingCommands()
+            CommandGroup(replacing: .appInfo) {
+                Button("About Localfox") {
+                    state.presentedSheet = .about
+                    WindowPresenter.showDashboard()
+                }
+            }
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    state.presentedSheet = .general
+                    WindowPresenter.showDashboard()
+                }
+                .keyboardShortcut(",")
+            }
             CommandGroup(replacing: .appTermination) {
                 Button("Quit Localfox") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")
@@ -76,7 +73,16 @@ struct LocalfoxApp: App {
     }
 }
 
+@MainActor
+@Observable
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    var isReady = false
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        WindowPresenter.showDashboard()
+        return false
+    }
+
     /// Closing the dashboard must not quit a menu bar app.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
@@ -125,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } catch {
                     state.report("Could not start the Localfox CLI. \(error.localizedDescription)")
                 }
+                isReady = true
                 state.notifier.activate()
                 Updater.shared.start(delegate: InstallGuard(state: state))
             }
@@ -155,29 +162,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isTerminating = false
     /// Set by `LocalfoxApp.init`, because the delegate is created before the state is.
     @MainActor static var state: AppState?
-}
-
-private struct MenuBarLabel: View {
-    let runningCount: Int
-
-    /// Sized here rather than with `.frame`, which SwiftUI ignores on a
-    /// MenuBarExtra label.
-    private static let glyph: NSImage = {
-        let image = NSImage(
-            systemSymbolName: "server.rack",
-            accessibilityDescription: "Localfox"
-        )?.withSymbolConfiguration(.init(pointSize: 14, weight: .medium)) ?? NSImage()
-        image.isTemplate = true
-        return image
-    }()
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(nsImage: Self.glyph)
-            if runningCount > 0 {
-                Text(String(runningCount))
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-            }
-        }
-    }
 }

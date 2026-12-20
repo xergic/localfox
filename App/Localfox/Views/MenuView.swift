@@ -4,7 +4,6 @@ import SwiftUI
 /// The menu bar popover: runtime status and quick actions only.
 struct MenuView: View {
     @Environment(AppState.self) private var state
-    @Environment(\.openWindow) private var openWindow
 
     var scrolls = true
     var forcesHover = false
@@ -15,6 +14,9 @@ struct MenuView: View {
     /// Moved by the arrow keys. Nil until one is pressed, so a fresh query
     /// highlights its first match rather than whatever was picked before.
     @State private var keyboardSelectionID: UUID?
+    @State private var actionsTarget: Service?
+    /// The palette takes the keyboard, so closing it hands it back to the search.
+    @State private var searchFocusRequest = 0
 
     var body: some View {
         let visible = state.sections(matching: query)
@@ -23,34 +25,57 @@ struct MenuView: View {
                 .filter { !query.isEmpty || state.showsRows(of: $0) }
                 .flatMap(\.services)
         }
-        let selectedID = selection(in: ordered)?.id
+        let selected = selection(in: ordered)
+        let target = selected ?? ordered.first
+        let selectedID = actionsTarget?.id ?? selected?.id
         VStack(spacing: 0) {
             header
 
             if state.needsSetup && state.projects.isEmpty {
                 setupWall
             } else if state.projects.isEmpty {
-                EmptyStateView(
-                    symbol: "folder.badge.plus",
-                    message: "No projects yet",
-                    hint: "Add one from the Localfox window"
-                )
+                VStack(spacing: 12) {
+                    Image(systemName: "folder.badge.plus").font(.title).foregroundStyle(Theme.accent)
+                    Text("No projects yet").font(.headline)
+                    HStack {
+                        Button("Add Project…") { present(.project) }
+                        Button("Route a Port…") { present(.route) }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 30)
             } else {
                 if state.needsSetup { setupBanner }
                 searchField
-                if visible.isEmpty {
-                    EmptyStateView(symbol: "magnifyingglass", message: "No services match \u{201C}\(query)\u{201D}", hint: nil)
+                if visible.isEmpty && !query.isEmpty {
+                    VStack(spacing: 10) {
+                        Text("No matching services")
+                            .font(.lfDetail)
+                            .foregroundStyle(Theme.secondaryText)
+                        Button("Clear Search") { query = "" }
+                            .controlSize(.small)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 28)
                 } else {
                     list(visible, selectedID: selectedID)
                 }
             }
 
             UpdateBanner()
-            Divider().overlay(Theme.separator)
-            footer
+            Divider()
+            footer(target: target)
         }
         .frame(width: Theme.Metrics.popoverWidth)
-        .background(Theme.sidebarBackground)
+        // The palette needs room of its own over a short list.
+        .frame(minHeight: actionsTarget == nil ? nil : 440, alignment: .top)
+        // The live popover keeps the window's own material.
+        .background(scrolls ? Color.clear : Theme.toolbarBackground)
+        .overlay {
+            if let actionsTarget {
+                QuickActions(service: actionsTarget, dismiss: dismissActions)
+            }
+        }
         .themedSurface(state.appearance.colorScheme)
         // On the root rather than the field, so the keys still work after a
         // click lands on a row and the field loses focus.
@@ -65,24 +90,36 @@ struct MenuView: View {
             }
         }
         .task(id: state.versionDirectories) { await state.refreshVersions() }
-        .onDisappear { query = "" }
+        .onDisappear {
+            keyboardSelectionID = nil
+            query = ""
+            actionsTarget = nil
+        }
         .onChange(of: query) { keyboardSelectionID = nil }
+        .onChange(of: target?.id) {
+            if actionsTarget != nil { dismissActions() }
+        }
+    }
+
+    private func dismissActions() {
+        actionsTarget = nil
+        searchFocusRequest += 1
     }
 
     private var searchField: some View {
         SearchField(
             text: $query,
-            prompt: "Search services, domains, ports",
+            prompt: "Search services or domains",
             focusesOnAppear: true,
-            isLive: scrolls
+            isLive: scrolls,
+            focusRequest: searchFocusRequest
         )
-        .padding(.horizontal, Theme.Metrics.contentInset)
-        .padding(.top, 2)
+        .padding(.horizontal, 10)
         .padding(.bottom, 4)
     }
 
     private func handle(_ press: KeyPress, in ordered: [Service]) -> KeyPress.Result {
-        guard !ordered.isEmpty else { return .ignored }
+        guard actionsTarget == nil, !ordered.isEmpty else { return .ignored }
         switch press.key {
         case .downArrow:
             return moveSelection(by: 1, in: ordered)
@@ -97,9 +134,13 @@ struct MenuView: View {
             guard state.status(of: service).canStart else { return .ignored }
             Task { await state.start(service) }
             return .handled
-        case .delete where press.modifiers.contains(.command):
+        case .delete where press.phase == .down && press.modifiers.contains(.command):
             guard let service = selection(in: ordered), state.status(of: service).canStop else { return .ignored }
             Task { await state.stop(service) }
+            return .handled
+        case "r" where press.modifiers.contains(.command):
+            guard let directory = selection(in: ordered)?.directory else { return .ignored }
+            NSWorkspace.shared.activateFileViewerSelecting([directory])
             return .handled
         default:
             return .ignored
@@ -124,13 +165,23 @@ struct MenuView: View {
     }
 
     private var header: some View {
-        AppHeader(stacksSummary: true) {
-            if !state.projects.isEmpty || !state.needsSetup { ServiceSummary() }
-        } trailing: {
+        HStack(spacing: 8) {
+            AppIconView(size: 22)
+            Text(AppInfo.name)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.primaryText)
+            if !state.projects.isEmpty { PopoverSummary() }
+            Spacer(minLength: 4)
+            headerButton("plus", help: "Add a project or route a port") {
+                popUpMenu([
+                    ("Add Project…", { present(.project) }),
+                    ("Route a Port…", { present(.route) }),
+                ])
+            }
             // The helper is approved in System Settings, outside this process,
             // and nothing else re-reads it while only the popover is open.
             IconButton(
-                symbol: "arrow.trianglehead.2.clockwise",
+                symbol: "arrow.clockwise",
                 help: "Check setup again",
                 symbolSize: Theme.Metrics.headerSymbolSize,
                 frameSize: Theme.Metrics.headerButtonSize,
@@ -141,14 +192,30 @@ struct MenuView: View {
                 isRefreshing = true
                 Task {
                     await state.refreshSetup()
+                    await state.refreshLastResponses()
                     isRefreshing = false
                 }
             }
         }
         .padding(.horizontal, Theme.Metrics.contentInset)
-        .padding(.top, 12)
-        .padding(.bottom, 12)
-        .background(Theme.toolbarBackground)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+    }
+
+    private func headerButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        IconButton(
+            symbol: symbol,
+            help: help,
+            symbolSize: Theme.Metrics.headerSymbolSize,
+            frameSize: Theme.Metrics.headerButtonSize,
+            filled: true,
+            action: action
+        )
+    }
+
+    private func present(_ sheet: DashboardSheet) {
+        state.presentedSheet = sheet
+        WindowPresenter.showDashboard()
     }
 
     /// New installations have no service controls competing for this space.
@@ -161,7 +228,7 @@ struct MenuView: View {
             Text("Finish setting up local HTTPS")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
-            Text(setupReason)
+            Text(state.setupReason)
                 .font(.lfDetail)
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
@@ -175,7 +242,7 @@ struct MenuView: View {
 
     private var setupBanner: some View {
         HStack(spacing: 8) {
-            Text(setupReason)
+            Text(state.setupReason)
                 .font(.lfDetail)
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -188,30 +255,20 @@ struct MenuView: View {
 
     private var openSetup: some View {
         ActionButton(title: "Open Setup", symbol: "arrow.up.forward.app", isPrimary: true) {
-            state.selectedServiceID = nil
-            WindowPresenter.showDashboard(openWindow)
-        }
-    }
-
-    private var setupReason: String {
-        switch state.helper {
-        case .notRegistered: "Install the Localfox helper to enable local HTTPS."
-        case .requiresApproval: "Approve the Localfox helper in System Settings to enable local HTTPS."
-        case .enabledButUnreachable: "The Localfox helper is not responding."
-        case .versionMismatch: "The installed helper needs an update."
-        case .ready(_, false): "The local HTTPS proxy is stopped."
-        case .ready: "Local HTTPS needs a trusted certificate."
+            state.dashboardScope = .setup
+            WindowPresenter.showDashboard()
         }
     }
 
     private func list(_ sections: [(project: Project, worktrees: [WorktreeCheckout])], selectedID: UUID?) -> some View {
         ScrollViewReader { proxy in
             MeasuredScrollView(height: $listHeight, maximum: Theme.Metrics.maximumListHeight, scrolls: scrolls) {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 5) {
                     if let error = state.lastError {
                         ErrorBanner(message: error) { state.clearError() }
                     }
-                    ForEach(sections, id: \.project.id) { section in
+                    ForEach(Array(sections.enumerated()), id: \.element.project.id) { index, section in
+                        if index > 0 { Divider().padding(.horizontal, Theme.Metrics.listRowPaddingH) }
                         ProjectSection(
                             project: section.project,
                             worktrees: section.worktrees,
@@ -222,7 +279,7 @@ struct MenuView: View {
                     }
                 }
                 .padding(.horizontal, Theme.Metrics.listInset)
-                .padding(.vertical, 6)
+                .padding(.bottom, 6)
             }
             .onChange(of: selectedID) {
                 guard let selectedID else { return }
@@ -231,15 +288,31 @@ struct MenuView: View {
         }
     }
 
-    private var footer: some View {
-        HStack(spacing: 12) {
-            FooterButton(title: "Dashboard", symbol: "sidebar.left", tint: Theme.accentText) {
-                WindowPresenter.showDashboard(openWindow)
+    private func footer(target: Service?) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                WindowPresenter.showDashboard()
+            } label: {
+                Label("Dashboard", systemImage: "sidebar.left")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.primaryText)
+                    .frame(minHeight: 24)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(AppControlStyle())
             Spacer()
-            FooterButton(title: "Preferences…", symbol: "slider.horizontal.3") {
-                state.presentedPreferences = .general
-                WindowPresenter.showDashboard(openWindow)
+            QuickActionsButton(isDisabled: target == nil) {
+                if actionsTarget != nil { dismissActions() } else { actionsTarget = target }
+            }
+            IconButton(
+                symbol: "slider.horizontal.3",
+                help: "Preferences",
+                symbolSize: 13,
+                frameSize: 24,
+                filled: true
+            ) {
+                state.presentedSheet = .general
+                WindowPresenter.showDashboard()
             }
             // ImageRenderer cannot draw the native menu control.
             if scrolls {
@@ -249,8 +322,7 @@ struct MenuView: View {
             }
         }
         .padding(.horizontal, Theme.Metrics.contentInset)
-        .padding(.vertical, 8)
-        .background(Theme.toolbarBackground)
+        .padding(.vertical, 7)
     }
 
     private var moreLabel: some View {
@@ -266,7 +338,7 @@ struct MenuView: View {
         }
         return Menu {
             Button("About Localfox  " + AppInfo.versionLabel) {
-                NSApplication.shared.orderFrontStandardAboutPanel(nil)
+                present(.about)
             }
             if targets.count > 1 {
                 Divider()
@@ -292,221 +364,35 @@ struct MenuView: View {
     }
 }
 
-private struct FooterButton: View {
-    let title: String
-    let symbol: String
-    var tint: Color = Theme.secondaryText
-    let action: () -> Void
-
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol)
-                Text(title)
-            }
-            .foregroundStyle(isHovering ? Theme.primaryText : tint)
-            .font(.system(size: 12, weight: .medium))
-            .frame(minHeight: 24)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(AppControlStyle())
-        .onHover { isHovering = $0 }
-    }
-}
-
-/// A project heading and its services.
-struct ProjectSection: View {
-    let project: Project
-    var worktrees: [WorktreeCheckout] = []
-    var forcesHover = false
-    /// Bound only by the dashboard. The popover has nowhere to show a detail
-    /// pane, so it leaves this nil and rows stay unselectable.
-    var selection: Binding<UUID?>?
-    var showsHoverActions = true
-    /// Dashboard only. The popover is a launcher, and a destructive action one
-    /// mis-click from Start all does not belong in a window that dismisses itself.
-    var showsRemove = false
-    /// Dashboard only, for a second reason: a sheet presented from the popover
-    /// attaches to a window that closes when it resigns key, which loses the
-    /// edit mid-typing.
-    var showsEdit = false
-    /// The popover's arrow-key selection, drawn like a selected row.
-    var keyboardSelectionID: UUID?
-    /// While searching, so a matching worktree row is not hidden behind its heading.
-    var opensWorktrees = false
-
+/// "3 running", plus whatever needs a second look.
+private struct PopoverSummary: View {
     @Environment(AppState.self) private var state
-    @State private var isConfirmingRemove = false
-    @State private var isEditing = false
-    @State private var isPickingIcon = false
-    @State private var assets: [ProjectAsset] = []
-    @State private var isHovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 9) {
-                ServiceIconView(
-                    type: project.services.first?.framework ?? .unknown,
-                    projectIconPath: state.iconPath(for: project),
-                    isPortRoute: !project.services.isEmpty && project.services.allSatisfy { $0.kind == .portRoute },
-                    size: Theme.Metrics.projectIcon
-                )
-                .overlay(alignment: .bottomTrailing) {
-                    Circle()
-                        .fill(anyRunning ? Theme.success : Theme.tertiaryText)
-                        .frame(width: 7, height: 7)
-                        .overlay(Circle().strokeBorder(Theme.background, lineWidth: 1.5))
-                        .offset(x: 2, y: 2)
-                }
-                Text(project.name)
-                    .groupLabelStyle()
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(1)
-                if state.isPinned(project) {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 9))
-                        .foregroundStyle(Theme.tertiaryText)
-                        .help("Pinned to the top")
-                }
-                // Give the path the full width when the actions are hidden.
-                Spacer(minLength: 8)
-                if let displayPath = project.displayPath {
-                    Text(displayPath)
-                        .font(.lfSubtitle)
-                        .foregroundStyle(Theme.tertiaryText)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                        .frame(minWidth: Theme.Metrics.pathMinWidth, alignment: .trailing)
-                        .help(displayPath)
-                        .opacity(showsActions ? 0 : 1)
-                }
+        var (running, failed, shared) = (0, 0, 0)
+        for service in state.allServices {
+            let status = state.status(of: service)
+            if case .failed = status { failed += 1 }
+            if status.isRunning { running += 1 }
+            if state.tunnel(of: service).isLive { shared += 1 }
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) {
+                Text("\(running) running").foregroundStyle(Theme.secondaryText)
+                if failed > 0 { Text("· \(failed) failed").foregroundStyle(Theme.danger) }
+                if shared > 0 { Text("· \(shared) shared").foregroundStyle(Theme.publicShare) }
             }
-            .padding(Theme.Metrics.groupHeaderInsets)
-            .overlay(alignment: .trailing) {
-                if showsActions { headerActions }
-            }
-            .contentShape(Rectangle())
-            .onHover { isHovering = $0 }
-            .popover(isPresented: $isPickingIcon, arrowEdge: .bottom) {
-                IconPickerView(
-                    projectName: project.name,
-                    projectDirectory: project.directory,
-                    assets: assets,
-                    currentPath: project.iconURL?.path
-                ) { path in
-                    Task { await state.setIcon(path, for: project.id) }
+            HStack(spacing: 8) {
+                Label(String(running), systemImage: "play.fill").foregroundStyle(Theme.secondaryText)
+                if failed > 0 {
+                    Label(String(failed), systemImage: "exclamationmark.triangle").foregroundStyle(Theme.danger)
                 }
-            }
-
-            RowList(project.services) { service in
-                ServiceRow(
-                    service: service,
-                    forcesHover: forcesHover,
-                    selection: selection,
-                    showsHoverActions: showsHoverActions,
-                    isKeyboardSelected: service.id == keyboardSelectionID
-                )
-            }
-
-            ForEach(worktrees) { checkout in
-                WorktreeSection(
-                    checkout: checkout,
-                    forcesHover: forcesHover,
-                    selection: selection,
-                    showsHoverActions: showsHoverActions,
-                    keyboardSelectionID: keyboardSelectionID,
-                    forcesOpen: opensWorktrees
-                )
+                if shared > 0 { Label(String(shared), systemImage: "link").foregroundStyle(Theme.publicShare) }
             }
         }
-        .sheet(isPresented: $isEditing) {
-            // A search result may contain only part of the project.
-            if let original = state.projects.first(where: { $0.id == project.id }) {
-                EditProjectSheet(project: original).environment(state).allowsAppTermination()
-            }
-        }
-        .alert("Remove \(project.name)?", isPresented: $isConfirmingRemove) {
-            Button("Cancel", role: .cancel) {}
-            Button("Remove", role: .destructive) {
-                if let selected = selection?.wrappedValue, state.project(owning: selected)?.id == project.id {
-                    selection?.wrappedValue = nil
-                }
-                Task { await state.remove(projectID: project.id) }
-            }
-        } message: {
-            Text("Localfox forgets this project and its services. Nothing on disk changes.")
-        }
-    }
-
-    private var headerActions: some View {
-        HStack(spacing: 1) {
-            if anyActive {
-                IconButton(symbol: "stop.fill", tint: Theme.danger, help: "Stop all") {
-                    Task { await state.stopAll(project.services) }
-                }
-            } else {
-                IconButton(symbol: "play.fill", tint: Theme.success, help: "Start all") {
-                    Task { await state.startAll(project.services) }
-                }
-            }
-            IconButton(
-                symbol: state.isPinned(project) ? "pin.slash" : "pin",
-                help: state.isPinned(project) ? "Unpin" : "Pin to top"
-            ) { state.togglePin(project) }
-            IconButton(symbol: "photo", help: "Change icon") {
-                assets = state.projectAssets(for: project)
-                isPickingIcon = true
-            }
-            if state.hasIconOverride(project) {
-                IconButton(symbol: "arrow.uturn.backward", help: "Use the default icon") {
-                    Task { await state.setIcon(nil, for: project.id) }
-                }
-            }
-            if let directory = project.directory {
-                IconButton(symbol: "folder", help: "Reveal in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([directory])
-                }
-            }
-            if showsEdit {
-                IconButton(symbol: "pencil", help: "Edit project") { isEditing = true }
-            }
-            if showsRemove {
-                IconButton(symbol: "trash", help: "Remove project") { isConfirmingRemove = true }
-            }
-        }
-        // On the surface colour, so a long name running under the buttons is
-        // covered rather than drawn through them.
-        .padding(.leading, 6)
-        .background(Theme.sidebarBackground)
-        .padding(.trailing, Theme.Metrics.headerActionsInset)
-    }
-
-    private var showsActions: Bool { isHovering || forcesHover }
-
-    private var anyRunning: Bool {
-        (project.services + worktrees.flatMap(\.services)).contains { state.status(of: $0).isRunning }
-    }
-
-    private var anyActive: Bool {
-        project.services.contains { state.status(of: $0).canStop }
-    }
-}
-
-struct RowList<Item: Identifiable, Row: View>: View {
-    let items: [Item]
-    @ViewBuilder let row: (Item) -> Row
-
-    init(_ items: [Item], @ViewBuilder row: @escaping (Item) -> Row) {
-        self.items = items
-        self.row = row
-    }
-
-    var body: some View {
-        VStack(spacing: 1) {
-            ForEach(items) { item in row(item) }
-        }
+        .font(.lfCaption.monospacedDigit())
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(running) running, \(failed) failed, \(shared) shared")
     }
 }

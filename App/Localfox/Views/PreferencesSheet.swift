@@ -6,8 +6,9 @@ struct PreferencesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var launchAtLogin = LaunchAtLogin()
     @State private var category: PreferencesCategory
+    @State private var contentHeight: CGFloat = 460
 
-    /// `ImageRenderer` lays out in a single pass and never draws scroll content.
+    /// Snapshots expand all sections so controls below the fold are visible.
     var scrolls = true
 
     init(category: PreferencesCategory = .general, scrolls: Bool = true) {
@@ -16,56 +17,30 @@ struct PreferencesSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            Divider().overlay(Theme.separator)
-            HStack(spacing: 0) {
-                PreferencesSidebar(selection: $category)
-                Divider().overlay(Theme.separator)
-                VStack(alignment: .leading, spacing: 0) {
-                    PreferencesPageHeading(category: category)
-                    Scrollable(scrolls: scrolls) { sections }
-                        .id(category)
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .frame(height: 480)
-            Divider().overlay(Theme.separator)
+        VStack(spacing: 0) {
+            PreferencesToolbar(selection: $category)
+            Divider()
+            settings
+            Divider()
             footer
         }
-        .frame(width: 720)
-        .background(Theme.background)
+        .frame(width: 590)
+        .background(Theme.toolbarBackground)
         .themedSurface(state.appearance.colorScheme)
+        .background {
+            Button("Close Settings") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            RoundedRectangle.row
-                .fill(Theme.accent)
-                .frame(width: 22, height: 22)
-                .overlay(
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.onAccent)
-                )
-
-            Text("Localfox preferences")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.primaryText)
-
-            Spacer()
-
-            IconButton(
-                symbol: "xmark",
-                help: "Close",
-                frameSize: Theme.Metrics.headerButtonSize,
-                filled: true
-            ) { dismiss() }
-                .keyboardShortcut(.cancelAction)
+    private var settings: some View {
+        MeasuredScrollView(height: $contentHeight, maximum: 460, scrolls: scrolls) {
+            sections
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
+        .background(Theme.card)
+        .id(category)
     }
 
     private var sections: some View {
@@ -87,7 +62,7 @@ struct PreferencesSheet: View {
                 title: "Record requests",
                 subtitle: "Method, URL, status and duration. Headers and cookies are never recorded"
             ) {
-                PreferenceCheckbox(isOn: Binding(
+                PreferenceSwitch(isOn: Binding(
                     get: { state.preferences.recordsRequests },
                     // The proxy only learns about this through a route sync,
                     // so the write and the sync are one action.
@@ -108,46 +83,48 @@ struct PreferencesSheet: View {
                     title: "Rewrite the Host header",
                     subtitle: "Helps Vite and Next.js. Turn off for Django host checks or OAuth."
                 ) {
-                    PreferenceCheckbox(isOn: $preferences.rewritesHostHeader)
+                    PreferenceSwitch(isOn: $preferences.rewritesHostHeader)
                 }
                 PreferenceDivider()
                 PreferenceRow(
                     title: "Warn before sharing",
                     subtitle: "Ask what a public tunnel exposes each time one is opened"
                 ) {
-                    PreferenceCheckbox(isOn: $preferences.warnsBeforeSharing)
+                    PreferenceSwitch(isOn: $preferences.warnsBeforeSharing)
                 }
             }
         }
     }
 
+    @ViewBuilder
     private var appearanceSection: some View {
-        PreferencesSection(title: "Theme and service list") {
-            @Bindable var appearance = state.appearance
+        @Bindable var appearance = state.appearance
+        PreferencesSection(title: "Appearance") {
+            PreferenceRow(
+                title: "Theme",
+                subtitle: "System follows your Mac’s appearance"
+            ) {
+                SegmentedControl(
+                    selection: $appearance.preference,
+                    options: AppAppearance.allCases.map { ($0, $0.displayName) }
+                )
+            }
+        }
+        PreferencesSection(title: "Service list") {
             @Bindable var preferences = state.preferences
             VStack(alignment: .leading, spacing: 0) {
                 PreferenceRow(
-                    title: "Theme",
-                    subtitle: "Use your Mac’s appearance or choose your own"
-                ) {
-                    SegmentedControl(
-                        selection: $appearance.preference,
-                        options: AppAppearance.allCases.map { ($0, $0.displayName) }
-                    )
-                }
-                PreferenceDivider()
-                PreferenceRow(
                     title: "Compact rows",
-                    subtitle: "One line per service, so more fit before the list scrolls"
+                    subtitle: "Fit more services in the menu bar popover"
                 ) {
-                    PreferenceCheckbox(isOn: $preferences.compactRows)
+                    PreferenceSwitch(isOn: $preferences.compactRows)
                 }
                 PreferenceDivider()
                 PreferenceRow(
                     title: "Show versions",
                     subtitle: "Show project versions in the menu and dashboard"
                 ) {
-                    PreferenceCheckbox(isOn: $preferences.showsVersions)
+                    PreferenceSwitch(isOn: $preferences.showsVersions)
                 }
             }
         }
@@ -158,9 +135,9 @@ struct PreferencesSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 PreferenceRow(
                     title: "Launch at login",
-                    subtitle: "Start Localfox automatically when you log in"
+                    subtitle: "Open Localfox in the menu bar when you sign in"
                 ) {
-                    PreferenceCheckbox(isOn: Binding(
+                    PreferenceSwitch(isOn: Binding(
                         get: { launchAtLogin.isEnabled },
                         set: { launchAtLogin.set($0) }
                     ))
@@ -178,18 +155,17 @@ struct PreferencesSheet: View {
                 }
                 PreferenceDivider()
                 PreferenceRow(
-                    title: "Open Localfox",
-                    subtitle: "A shortcut that opens the menu from any app"
+                    title: "Menu bar shortcut",
+                    subtitle: "Show or hide the menu from any app"
                 ) {
-                    KeyboardShortcuts.Recorder(for: .togglePopover)
-                        .frame(width: 140)
+                    KeyboardShortcuts.Recorder(for: .togglePopover).frame(width: 140)
                 }
                 PreferenceDivider()
                 PreferenceRow(
                     title: "Service notifications",
                     subtitle: "Notify when a service is ready or stops unexpectedly"
                 ) {
-                    PreferenceCheckbox(isOn: Binding(
+                    PreferenceSwitch(isOn: Binding(
                         get: { state.preferences.notifiesCrashes },
                         set: { state.preferences.notifiesCrashes = $0 }
                     ))
@@ -199,7 +175,7 @@ struct PreferencesSheet: View {
                     title: "Share anonymous usage data",
                     subtitle: "Never includes domains, paths or ports"
                 ) {
-                    PreferenceCheckbox(isOn: Binding(
+                    PreferenceSwitch(isOn: Binding(
                         get: { state.preferences.sharesUsageData },
                         set: { enabled in
                             state.preferences.sharesUsageData = enabled
@@ -217,25 +193,33 @@ struct PreferencesSheet: View {
             title: "Check for updates automatically",
             subtitle: "Look for a new version once a day"
         ) {
-            PreferenceCheckbox(isOn: $updater.automaticallyChecks)
+            PreferenceSwitch(isOn: $updater.automaticallyChecks)
         }
         PreferenceDivider()
         PreferenceRow(title: "Check for updates") {
-            ActionButton(title: "Check Now", symbol: "arrow.down.circle") { state.checkForUpdates() }
+            Button("Check Now") { state.checkForUpdates() }
                 .disabled(!updater.canCheckForUpdates)
         }
     }
 
     private var footer: some View {
         HStack {
-            Text("Changes are saved automatically")
-                .font(.lfCaption)
-                .foregroundStyle(Theme.secondaryText)
+            if category == .agents {
+                Link(destination: AppInfo.repositoryURL.appendingPathComponent("blob/main/docs/agent-integrations.md")) {
+                    Label("Setup guide", systemImage: "arrow.up.right.square")
+                }
+            } else {
+                Text(AppInfo.name + " " + AppInfo.versionLabel)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
             Spacer()
-            ActionButton(title: "Done", symbol: "checkmark", isPrimary: true) { dismiss() }
+            Button("Done") { dismiss() }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
     }
 }

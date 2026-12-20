@@ -7,13 +7,14 @@ import SwiftUI
 /// Screen Recording permission and without hand-driving the menu bar.
 ///
 /// Usage: `Localfox --snapshot out.png [--hover] [--light] [--demo] [--update]`, `--snapshot-dashboard out.png`
-/// or `--snapshot-prefs out.png` or `--snapshot-add-route out.png`.
+/// `--snapshot-prefs out.png`, `--snapshot-about out.png` or `--snapshot-add-route out.png`.
 @MainActor
 enum SnapshotRenderer {
     enum Surface: String, CaseIterable {
         case popover = "--snapshot"
         case dashboard = "--snapshot-dashboard"
         case preferences = "--snapshot-prefs"
+        case about = "--snapshot-about"
         case addRoute = "--snapshot-add-route"
     }
 
@@ -195,10 +196,20 @@ enum SnapshotRenderer {
         }
 
         state.selectedServiceID = selection
-        let renderer = ImageRenderer(content: content(for: request.surface, state: state))
-        renderer.scale = 2
+        let content = content(for: request.surface, state: state)
+        let appearance = state.appearance.nsAppearance ?? .currentDrawing()
+        var rendered: NSImage?
+        appearance.performAsCurrentDrawingAppearance {
+            if request.surface == .preferences || request.surface == .about {
+                rendered = renderNativeControls(content, appearance: appearance)
+            } else {
+                let renderer = ImageRenderer(content: content)
+                renderer.scale = 2
+                rendered = renderer.nsImage
+            }
+        }
 
-        guard let image = renderer.nsImage,
+        guard let image = rendered,
               let tiff = image.tiffRepresentation,
               let bitmap = NSBitmapImageRep(data: tiff),
               let png = bitmap.representation(using: .png, properties: [:]) else {
@@ -214,6 +225,22 @@ enum SnapshotRenderer {
             exit(1)
         }
         exit(0)
+    }
+
+    /// Links, switches, segmented pickers and shortcut recorders need an AppKit
+    /// drawing context. The hosting window stays offscreen for the entire capture.
+    private static func renderNativeControls(_ content: some View, appearance: NSAppearance) -> NSImage? {
+        let view = NSHostingView(rootView: content)
+        let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        window.appearance = appearance
+        window.contentView = view
+        window.setContentSize(view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let image = NSImage(size: view.bounds.size)
+        image.addRepresentation(bitmap)
+        return image
     }
 
     /// Render any category without changing persisted settings.
@@ -244,6 +271,8 @@ enum SnapshotRenderer {
         case .preferences:
             PreferencesSheet(category: preferencesCategory, scrolls: false)
                 .environment(state)
+        case .about:
+            AboutSheet().environment(state)
         case .addRoute:
             AddRouteSheet(scrolls: false, name: "metabase", domain: "metabase.localhost", port: "3300")
                 .environment(state)

@@ -50,28 +50,13 @@ extension AccessLogEntry.StatusClass {
     }
 }
 
-/// The last status beside the port. A leaf, so a new reading redraws this pill
-/// and not every row around it.
-struct LastResponsePill: View {
-    @Environment(AppState.self) private var state
-    let service: Service
+enum ResponseText {
+    static func short(_ entry: AccessLogEntry) -> String {
+        entry.status == 200 ? "200 OK" : "HTTP \(entry.status)"
+    }
 
-    var body: some View {
-        if state.status(of: service).isRunning, let entry = state.lastResponses.entries[service.id] {
-            Text(String(entry.status))
-                .font(.mono(10, .semibold))
-                .foregroundStyle(entry.statusClass.tint)
-                .frame(width: Theme.Metrics.statusPillWidth, height: 16)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Metrics.badgeRadius, style: .continuous)
-                        .fill(entry.statusClass.tint.opacity(0.16))
-                )
-                .help("Last request: \(entry.method) \(entry.uri) · \(entry.milliseconds) ms · "
-                    + entry.timestamp.formatted(.relative(presentation: .named)))
-        } else if state.status(of: service).isRunning, state.preferences.recordsRequests {
-            // Held empty until the first request, so its arrival does not widen
-            // the slot and tip a compact row onto two lines.
-            Color.clear.frame(width: Theme.Metrics.statusPillWidth, height: 16)
-        }
+    static func detail(_ entry: AccessLogEntry) -> String {
+        "Last request: \(entry.method) \(entry.uri) · \(entry.status) · \(entry.milliseconds) ms · "
+            + entry.timestamp.formatted(.relative(presentation: .named))
     }
 }

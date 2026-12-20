@@ -1,5 +1,4 @@
 import AppKit
-import LocalfoxKit
 import SwiftUI
 
 /// Small square icon button, used in headers and hover action clusters.
@@ -42,81 +41,6 @@ struct IconButton: View {
     }
 }
 
-/// The app icon and name, then a summary line and trailing buttons.
-/// The popover is too narrow to hold the summary beside the name, so it stacks it.
-struct AppHeader<Summary: View, Trailing: View>: View {
-    var stacksSummary = false
-    @ViewBuilder let summary: () -> Summary
-    @ViewBuilder let trailing: () -> Trailing
-
-    var body: some View {
-        if stacksSummary {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) { identity; Spacer(); trailing() }
-                summary()
-            }
-        } else {
-            HStack(spacing: 10) {
-                identity
-                Spacer(minLength: 16)
-                summary().padding(.trailing, 6)
-                trailing()
-            }
-        }
-    }
-
-    private var identity: some View {
-        HStack(spacing: 8) {
-            AppIconView(size: 22)
-            Text(AppInfo.name)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.primaryText)
-                .lineLimit(1)
-        }
-    }
-}
-
-/// Running, stopped, failed and shared, each only when there is one. Counted in
-/// one pass, because the popover and the dashboard header both redraw it on
-/// every status change.
-struct ServiceSummary: View {
-    @Environment(AppState.self) private var state
-
-    var body: some View {
-        var (running, waiting, stopped, failed, shared) = (0, 0, 0, 0, 0)
-        let worktreeIDs = Set(state.worktrees.services.map(\.id))
-        for service in state.allServices {
-            switch state.status(of: service) {
-            case .running: running += 1
-            case .waiting: waiting += 1
-            // An idle worktree is not a stopped service anybody set up.
-            case .stopped where worktreeIDs.contains(service.id): break
-            case .stopped: stopped += 1
-            case .failed: failed += 1
-            case .starting, .stillStarting, .stopping: break
-            }
-            if state.tunnel(of: service).isLive { shared += 1 }
-        }
-        return HStack(spacing: 10) {
-            if running > 0 {
-                SummaryCount(count: running, label: "running", dot: Theme.success)
-            }
-            if waiting > 0 {
-                SummaryCount(count: waiting, label: "waiting", dot: ServiceStatus.waiting(port: 0).tint)
-            }
-            if stopped > 0 {
-                SummaryCount(count: stopped, label: "stopped", dot: Theme.tertiaryText)
-            }
-            if failed > 0 {
-                SummaryCount(count: failed, label: "failed", dot: Theme.danger)
-            }
-            if shared > 0 {
-                SummaryCount(count: shared, label: "shared", dot: Theme.publicShare)
-            }
-        }
-    }
-}
-
 struct AppIconView: View {
     private static let image = NSApplication.shared.applicationIconImage
 
@@ -128,26 +52,6 @@ struct AppIconView: View {
                 .resizable()
                 .frame(width: size, height: size)
         }
-    }
-}
-
-/// A coloured dot, a bold figure and a label, as in "• 3 running".
-struct SummaryCount: View {
-    let count: Int
-    let label: String
-    let dot: Color
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(dot).frame(width: 6, height: 6)
-            Text(String(count))
-                .font(.lfCaption.weight(.semibold))
-                .foregroundStyle(Theme.primaryText)
-            Text(label)
-                .font(.lfCaption)
-                .foregroundStyle(Theme.secondaryText)
-        }
-        .fixedSize()
     }
 }
 
@@ -194,33 +98,6 @@ struct TintedBadge: View {
             .background(
                 RoundedRectangle(cornerRadius: Theme.Metrics.badgeRadius, style: .continuous).fill(tint.opacity(0.16))
             )
-    }
-}
-
-/// A service's port while it runs, its state otherwise, as plain text.
-struct PortPill: View {
-    let status: ServiceStatus
-    var isSelected = false
-
-    var body: some View {
-        Group {
-            if let port = status.port {
-                HStack(spacing: 3) {
-                    Text(":").foregroundStyle(isSelected ? Theme.accentText : Theme.tertiaryText)
-                    // A port is an identifier, not a quantity. Locale grouping
-                    // renders 3111 as "3 111".
-                    Text(String(port)).foregroundStyle(isSelected ? Theme.accentText : Theme.primaryText)
-                }
-                .font(.lfPort)
-            } else {
-                Text(status.label)
-                    .font(.lfCaption.weight(.medium))
-                    .foregroundStyle(status.tint)
-            }
-        }
-        .lineLimit(1)
-        .fixedSize()
-        .frame(height: 21)
     }
 }
 

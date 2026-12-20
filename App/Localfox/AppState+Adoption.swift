@@ -147,7 +147,7 @@ extension AppState {
         }
     }
 
-    /// An app-modal `NSAlert`, for the reason `ServiceRow.confirmsPublicShare`
+    /// An app-modal `NSAlert`, for the reason `AppState.requestShare`
     /// gives: this is reached from the menu bar popover.
     private func ask(about server: ExistingServer, for service: Service) -> Choice {
         NSApp.activate()

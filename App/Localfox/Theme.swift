@@ -1,88 +1,45 @@
 import AppKit
 import SwiftUI
 
-/// Two literal palettes rather than semantic system colours, because the design
-/// is a specific dark grey and a specific off-white, not whatever the OS picks.
+/// System semantic colours, so the app follows the user's tint, contrast settings
+/// and both appearances. Only the status colours are literal: `systemGreen` text on
+/// white is too faint to read.
 ///
 /// Every token is a dynamic `NSColor`, so it resolves against the `\.colorScheme`
-/// of the surface being drawn. That is what makes a light appearance reach ~200
-/// unchanged call sites, and it keeps working under `ImageRenderer`, where a
-/// snapshot of the light appearance has to actually come out light.
+/// of the surface being drawn, under `ImageRenderer` too.
 enum Theme {
-    /// The working surface behind detail content and sheets.
-    static let background = dynamic(dark: srgb(0.110, 0.110, 0.118), light: srgb(1, 1, 1))
-    /// Quiet chrome separates navigation from the working surface without a heavy border.
-    static let toolbarBackground = dynamic(dark: srgb(0.137, 0.137, 0.149), light: srgb(0.980, 0.980, 0.984))
-    static let sidebarBackground = dynamic(dark: srgb(0.125, 0.125, 0.137), light: srgb(0.969, 0.969, 0.976))
-    static let controlFill = dynamic(dark: srgb(0.180, 0.180, 0.196), light: srgb(1, 1, 1))
-    static let segmentSelected = dynamic(dark: srgb(0.275, 0.275, 0.294), light: srgb(1, 1, 1))
+    /// The working surface behind tables, detail content and sheets.
+    static let background = Color(nsColor: .textBackgroundColor)
+    static let toolbarBackground = Color(nsColor: .windowBackgroundColor)
+    static let sidebarBackground = Color(nsColor: .windowBackgroundColor)
+    static let sidebarSelection = Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
     /// One step up from `background`: a contained element such as a detail card.
-    static let card = dynamic(dark: srgb(0.165, 0.165, 0.176), light: srgb(0.957, 0.957, 0.965))
-    static let cardHover = dynamic(dark: srgb(0.180, 0.180, 0.192), light: srgb(0.929, 0.929, 0.941))
-    static let separator = dynamic(dark: srgb(1, 1, 1, 0.07), light: srgb(0, 0, 0, 0.08))
-    static let border = dynamic(dark: srgb(1, 1, 1, 0.10), light: srgb(0, 0, 0, 0.12))
+    static let card = Color(nsColor: .quaternarySystemFill)
+    static let cardHover = Color(nsColor: .tertiarySystemFill)
+    static let separator = Color(nsColor: .separatorColor)
+    static let border = Color(nsColor: .separatorColor)
 
-    static let primaryText = dynamic(dark: srgb(0.949, 0.949, 0.957), light: srgb(0.106, 0.106, 0.118))
-    static let secondaryText = dynamic(dark: srgb(0.541, 0.541, 0.576), light: srgb(0.400, 0.400, 0.435))
-    static let tertiaryText = dynamic(dark: srgb(0.396, 0.396, 0.427), light: srgb(0.557, 0.557, 0.588))
+    static let primaryText = Color(nsColor: .labelColor)
+    static let secondaryText = Color(nsColor: .secondaryLabelColor)
+    static let tertiaryText = Color(nsColor: .tertiaryLabelColor)
 
-    /// Interactive chrome only: primary actions and navigation selections.
-    /// The same purple as the app icon, so the accent is the brand.
-    /// One value for both appearances, because a brand that changes shade with
-    /// the theme stops being a brand.
-    static let accent = Color(nsColor: accentBrand)
-    /// The accent as text or a glyph rather than a fill. Brand purple on white is
-    /// about 2.9:1, so light darkens it; dark keeps the brand value exactly.
-    static let accentText = dynamic(dark: accentBrand, light: srgb(0.522, 0.278, 0.780))
-    /// Ink for text sitting on an accent fill. Near-black in both appearances:
-    /// black scores about 5.6:1 on the purple where white scores 3.4:1. Not
-    /// `background`, which used to stand in for it and inverts in light.
-    static let onAccent = Color(nsColor: ink)
+    /// The user's system tint: primary actions and navigation.
+    static let accent = Color(nsColor: .controlAccentColor)
+    static let accentText = Color(nsColor: .controlAccentColor)
+    /// Text on an accent or selection fill.
+    static let onAccent = Color.white
+    /// Solid, so whatever sits on it draws in `onAccent`.
+    static let selectedRow = Color(nsColor: .selectedContentBackgroundColor)
 
-    /// "This is healthy", never chrome. Deliberately a warmer, lighter green
-    /// than the purple accent, because the two sit next to each other wherever the
-    /// wall renders "ready" against "not ready yet".
-    static let success = dynamic(dark: successDark, light: successLight)
-    static let danger = dynamic(dark: srgb(0.937, 0.267, 0.267), light: srgb(0.784, 0.110, 0.110))
-    /// A live public share, in the row badge and the summary dot alike.
-    static let publicShare = pathDirectory
+    /// "This is healthy", never chrome.
+    static let success = dynamic(dark: srgb(0.133, 0.773, 0.369), light: srgb(0.016, 0.471, 0.341))
+    static let danger = dynamic(dark: srgb(0.937, 0.357, 0.357), light: srgb(0.784, 0.110, 0.110))
+    /// Something the user has to fix.
+    static let warning = dynamic(dark: srgb(0.965, 0.694, 0.290), light: srgb(0.706, 0.325, 0.035))
+    /// A live public share.
+    static let publicShare = dynamic(dark: srgb(0.376, 0.647, 0.980), light: srgb(0.146, 0.388, 0.922))
 
-    static let pill = dynamic(dark: srgb(0.165, 0.165, 0.176), light: srgb(0.941, 0.941, 0.953))
-
-    /// What a process is doing in a service's tree, matching `ProcessRole`.
-    static let roleBoundary = dynamic(dark: srgb(0.694, 0.549, 0.973), light: srgb(0.486, 0.227, 0.929))
-    static let roleWrapper = dynamic(dark: srgb(0.965, 0.694, 0.290), light: srgb(0.706, 0.325, 0.035))
-    static let roleService = success
-
-    /// Something the user has to fix before HTTPS works. Amber rather than the
-    /// accent, so a blocker never reads as a control or a selection.
-    static let warning = roleWrapper
-
-    /// The listening process's row in the tree, a wash of `roleService` over the
-    /// card. Alpha over near-black and alpha over white do not read the same: 6%
-    /// separates the row in dark and is invisible in light, so light gets more.
-    static let listenerRow = dynamic(
-        dark: successDark.withAlphaComponent(0.06),
-        light: successLight.withAlphaComponent(0.10)
-    )
-    static let listenerBorder = dynamic(
-        dark: successDark.withAlphaComponent(0.45),
-        light: successLight.withAlphaComponent(0.55)
-    )
-
-    /// Opaque, the accent mixed into `background`, so a selected row needs no
-    /// second layer under it.
-    static let selectedRow = dynamic(dark: srgb(0.211, 0.166, 0.261), light: srgb(0.960, 0.933, 0.985))
-
-    /// Path values in the metadata card, so the executable and the working
-    /// directory are told apart without reading their labels.
-    static let pathExecutable = roleWrapper
-    static let pathDirectory = dynamic(dark: srgb(0.376, 0.647, 0.980), light: srgb(0.146, 0.388, 0.922))
-
-    private static let accentBrand = srgb(0.666, 0.440, 0.874)
-    private static let ink = srgb(0.055, 0.055, 0.063)
-    private static let successDark = srgb(0.133, 0.773, 0.369)
-    private static let successLight = srgb(0.016, 0.471, 0.341)
+    static let pill = Color(nsColor: .quaternarySystemFill)
 
     /// Resolved at draw time, never at read time, so a token can stay a
     /// `static let` and SwiftUI still repaints it when the appearance moves.
@@ -92,12 +49,12 @@ enum Theme {
         })
     }
 
-    private static func srgb(_ red: Double, _ green: Double, _ blue: Double, _ alpha: Double = 1) -> NSColor {
-        NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
+    private static func srgb(_ red: Double, _ green: Double, _ blue: Double) -> NSColor {
+        NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
     }
 
     enum Metrics {
-        static let popoverWidth: CGFloat = 404
+        static let popoverWidth: CGFloat = 385
         static let maximumListHeight: CGFloat = 460
         static let cardRadius: CGFloat = 10
         /// Bordered controls: action buttons and the segmented picker.
@@ -107,7 +64,7 @@ enum Theme {
         static let rowPaddingH: CGFloat = 12
         /// The hover and selection fill of a flat row.
         static let rowRadius: CGFloat = 8
-        static let searchHeight: CGFloat = 30
+        static let searchHeight: CGFloat = 28
         /// A flat list row. Narrower than `rowPaddingH`, so the row's text lines
         /// up with the header while its hover fill still has room to show.
         static let listRowPaddingH: CGFloat = 8
@@ -127,27 +84,21 @@ enum Theme {
         /// Inside a detail card, a little roomier than a row.
         static let cardPaddingH: CGFloat = 12
         static let cardPaddingV: CGFloat = 10
-        /// The dashboard's top bar and sidebar footer.
-        static let barPaddingH: CGFloat = 14
-        static let barPaddingV: CGFloat = 11
         static let detailPadding: CGFloat = 20
         static let detailIcon: CGFloat = 36
         static let serviceIcon: CGFloat = 18
         static let serviceIconCompact: CGFloat = 14
         /// Beside a service name on the bottom line of a project-first cell.
         static let serviceIconSmall: CGFloat = 13
-        static let statusPillWidth: CGFloat = 38
-        /// The least of a project path a long project name may leave, so the
-        /// last folder still reads as "…/wishfox-api".
-        static let pathMinWidth: CGFloat = 96
-        static let projectIcon: CGFloat = 16
 
         /// The icon buttons beside the app name in the popover.
         static let headerButtonSize: CGFloat = 28
         static let headerSymbolSize: CGFloat = 12
         static let dashboardWidth: CGFloat = 1180
         static let dashboardHeight: CGFloat = 820
-        static let sidebarWidth: CGFloat = 320
+        static let sidebarWidth: CGFloat = 206
+        /// Room for the traffic lights, and the content header beside it.
+        static let toolbarHeight: CGFloat = 52
     }
 }
 
@@ -174,9 +125,9 @@ extension Font {
         }
     }
 
-    static let lfName = Font.system(size: 12.5, weight: .semibold)
+    static let lfName = Font.system(size: 13, weight: .semibold)
     static let lfSubtitle = Font.mono(11)
-    static let lfPort = Font.mono(12, .medium)
+    static let lfPort = Font.system(size: 13, weight: .semibold).monospacedDigit()
     /// Every version number, Localfox's own included.
     static let lfVersion = Font.mono(11)
     static let lfSection = Font.system(size: 10.5, weight: .semibold)

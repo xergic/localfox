@@ -82,7 +82,7 @@ struct AddProjectSheet: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Theme.primaryText)
                 Text(scan?.root.path ?? "Choose a directory to scan")
-                    .font(.lfSubtitle)
+                    .font(.lfCaption)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.head)

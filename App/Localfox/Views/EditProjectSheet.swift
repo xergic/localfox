@@ -243,7 +243,7 @@ struct EditProjectSheet: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Theme.primaryText)
                 Text(project.displayPath ?? "")
-                    .font(.lfSubtitle)
+                    .font(.lfCaption)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.head)

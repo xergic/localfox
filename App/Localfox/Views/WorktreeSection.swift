@@ -8,8 +8,6 @@ import SwiftUI
 struct WorktreeSection: View {
     let checkout: WorktreeCheckout
     var forcesHover = false
-    var selection: Binding<UUID?>?
-    var showsHoverActions = true
     var keyboardSelectionID: UUID?
     /// A search is showing what matched, which a closed heading would hide.
     var forcesOpen = false
@@ -21,12 +19,10 @@ struct WorktreeSection: View {
         VStack(alignment: .leading, spacing: 2) {
             heading
             if isOpen {
-                RowList(checkout.services) { service in
+                ForEach(checkout.services) { service in
                     ServiceRow(
                         service: service,
                         forcesHover: forcesHover,
-                        selection: selection,
-                        showsHoverActions: showsHoverActions,
                         isKeyboardSelected: service.id == keyboardSelectionID
                     )
                 }
@@ -44,7 +40,7 @@ struct WorktreeSection: View {
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Theme.tertiaryText)
             Text(checkout.label)
-                .font(.lfSubtitle)
+                .font(.lfDetail)
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -77,7 +73,7 @@ struct WorktreeSection: View {
             }
         }
         .padding(.leading, 6)
-        .background(Theme.sidebarBackground)
+        .background(Theme.toolbarBackground)
         .padding(.trailing, Theme.Metrics.headerActionsInset)
     }
 
