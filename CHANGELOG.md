@@ -2,6 +2,14 @@
 
 Notable changes to Localfox. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-20
+
+### Added
+
+- Drag projects in the dashboard sidebar to reorder them. The menu bar popover follows the same order, with pinned projects first.
+- Create groups, drag projects into them and reorder groups by dragging their headings. Collapse a group in either view and it stays collapsed in both. Search reveals matches without changing which groups you closed.
+- Add a parent folder as one project and choose which services to include. If the folder has no development script or declared workspace, Localfox checks its immediate subfolders and detects each package’s own run command.
+
 ## [2.0.0] - 2026-12-20
 
 ### Added
