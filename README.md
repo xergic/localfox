@@ -19,7 +19,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/popover-dark.png">
-    <img src="docs/images/popover-light.png" width="404" alt="The Localfox menu bar popover, listing services grouped by project, each at its own .localhost domain with its port or status">
+    <img src="docs/images/popover-light.png" width="385" alt="The Localfox menu bar popover, listing services grouped by project, each at its own .localhost domain with its port or status">
   </picture>
 </p>
 
@@ -45,6 +45,12 @@ what is trusted and where.
 Remove it with `brew uninstall --cask localfox`. Add `--zap` to also remove its helper, delete its
 data and remove its certificate authority from your login keychain. Without `--zap`, the
 helper stays loaded until you restart your Mac.
+
+## The dashboard
+
+Open **Dashboard** from the menu bar popover. While the dashboard is open, Localfox appears in the Dock and ⌘Tab. Closing it leaves Localfox running in the menu bar.
+
+Choose a project or filter in the sidebar. Click a column heading to sort, press ⌘F to search, or select a service and press ⌘K for its actions. Press `⌥⌘I` to hide or show the inspector. The dashboard remembers this choice. Press `⌘,` to open Preferences.
 
 ## Agent integrations
 

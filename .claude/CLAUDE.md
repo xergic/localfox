@@ -6,11 +6,15 @@ Project instructions for Localfox. Read `README.md` for the user-facing descript
 
 A macOS 15+ app that starts local development servers and exposes them at stable
 HTTPS `*.localhost` domains through a bundled Caddy reverse proxy. Swift 6, SwiftUI,
-strict concurrency. The app target links four third-party packages: TelemetryDeck,
-KeyboardShortcuts for the global shortcut, MenuBarExtraAccess, because on macOS 27
-the `MenuBarExtra` status button has no target and nothing else can open the popover
-from code, and Sparkle for updates. The kit, the helper and the CLI depend on none of them. The CLI alone links the MCP Swift SDK for its stdio server. Sibling project to Portfox
-(`/Users/ondra/Work/Portfox/portfox`), whose conventions and design this follows.
+strict concurrency. The app target uses TelemetryDeck, KeyboardShortcuts for
+the global shortcut and Sparkle for updates. The kit, the helper and the CLI depend on none of them. The CLI alone links the MCP Swift SDK for its stdio server. Sibling project to Portfox
+(`/Users/ondra/Work/Personal/Portfox/portfox`), whose conventions and design this follows.
+
+`WindowPresenter` owns the `NSStatusItem` and transient `NSPopover`. Install it
+after launch and pass the scene's `openWindow` action. The dashboard starts
+suppressed. Opening it switches to regular activation, restoring it if minimized.
+Keep observing close on the same window, since SwiftUI can reuse it on reopen.
+Closing returns the app to menu bar only. About and Preferences are dashboard sheets.
 
 **Agent integrations** live in `AgentPreferences` and the kit's `Integrations/`.
 Only the bundled CLI links the Swift MCP SDK. Keep management tools behind
@@ -231,7 +235,7 @@ closes Preferences and checks from the sheet's `onDismiss`. Every sheet also wea
 
 **A scheduled update never opens Sparkle's window.** The user driver declines
 it, `Updater.pendingVersion` takes the version, and `UpdateBanner` shows above
-the popover footer and the sidebar's project count. Its click calls
+the popover footer and the sidebar footer. Its click calls
 `checkForUpdates()`, which brings up the standard window for the pending update,
 and `InstallGuard` still asks before Install stops anything. Sparkle's own daily
 scheduler drives the checks. A timer of ours would compete with it. `--update`
@@ -256,10 +260,18 @@ structurally identical to `PortfoxKit`'s so new rows port across as data.
 
 ## Appearance
 
-`Theme` carries two literal palettes. Every colour token is a dynamic `NSColor`
-bridged into `Color`, so it resolves against the `\.colorScheme` of whatever
-surface draws it. That is what lets one palette switch reach every unchanged
-`Theme.background` call sites.
+`Theme` maps its tokens to system semantic colours, so selection and primary buttons
+follow the user's tint. `AccentColor.colorset` names no colour for the same reason.
+Only the status colours are literal. Every token is a dynamic `NSColor`, so it resolves
+against the `\.colorScheme` of whatever surface draws it.
+
+The sidebar uses the unemphasized system selection. Reserve the solid accent
+for the selected service. The dashboard remembers the inspector toggle in
+`dashboard.showsInspector`. Pass `-dashboard.showsInspector NO` to capture
+the table on its own.
+
+Preferences snapshots use an offscreen `NSHostingView` for native controls.
+Pass `--snapshot-prefs out.png --preferences-category appearance` to capture a tab.
 
 **A dynamic `NSColor` resolves under `ImageRenderer` too**, against the
 environment's `colorScheme`, and `.opacity()` on one stays dynamic. Both were
@@ -284,12 +296,16 @@ process recurses until the stack runs out.
 inside that callback, where the notification has already fired, which is why
 `Appearance.init` carries both branches.
 
-**A row never draws its own card.** Rows sit flat on `background` and `RowList`
-draws the hairline between neighbours, never above the first. Hover, selection and
-keyboard selection are a `rowRadius` fill inside the row, so none of them can change
-its height. `card` is for contained elements only: detail cards, preference groups.
-Group and section titles go through `groupLabelStyle()`. A status with no port
-(Stopped, Failed, Waiting) is plain tinted text in the port slot, not a pill.
+**The dashboard is a source list, a sortable table and an inspector.** `DashboardScope`
+and the requested dashboard sheet live on `AppState`, because the popover sets both before the
+window exists. The table is hand-built: `Table` renders blank under `ImageRenderer`.
+
+**Context menus and Command-K read one list,** `AppState.actions(for:)`. A new service
+action goes there.
+
+**Text on a selected service is `onAccent`.** `selectedRow` is solid, so every text, dot and
+glyph in a selected row switches colour. A status with no port (Stopped, Failed,
+Waiting) is plain tinted text in the port slot, not a pill.
 
 **Compact rows fall back per row, never by dropping content.** With "Compact rows"
 on, a row tries one line inside `ViewThatFits` and takes two when that line does
@@ -297,14 +313,9 @@ not fit at its ideal width. The one-line variant is `fixedSize` horizontally, so
 is never chosen and then squeezed into truncating the domain. The share badge is
 never dropped for room: a forgotten public tunnel is the failure it marks.
 
-**Text on an accent fill uses `onAccent`, never `background`.** Standing in
-`background` for it worked only while there was one appearance. `accent` is the
-brand fill; `accentText` is the accent as a glyph, darkened in light because the
-brand colour scores about 2:1 on white.
-
 **A native control stands in for anything SwiftUI draws as a placeholder.** `Menu` renders
 as a broken box under `ImageRenderer`, and `make snapshot` is the design review path. The
-dashboard "+" is an `IconButton` that pops an `NSMenu`. `TextField` also renders as its
+"+" buttons are `IconButton`s that pop an `NSMenu`. `TextField` also renders as its
 placeholder there, which is why `snapshots/add-route-demo.png` shows empty fields.
 
 ## Sharing
