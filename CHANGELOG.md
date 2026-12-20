@@ -2,6 +2,24 @@
 
 Notable changes to Localfox. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-20
+
+### Added
+
+- Press **⌘F** to find a service in the dashboard or **⌘K** to open quick actions for the selected service.
+- Press **⌥⌘I** to give the service list the full window or bring the inspector back. Localfox remembers your choice.
+
+### Changed
+
+- Filter the redesigned dashboard by project, worktree, running services, shared services or services that need attention. The sortable table shows the last HTTP response separately from the service state, so you can spot a running server that returned an error.
+- Localfox has a new violet fox app icon and a matching menu bar icon. The menu opens in a native macOS popover anchored to the fox.
+- The new Preferences toolbar groups settings by task. Adjust them with native macOS switches and pickers. Open the proxy settings directly from the Requests panel when logging is off.
+
+### Fixed
+
+- The dashboard appears in the Dock and ⌘Tab while open. Opening it again restores a minimized window and brings About or Preferences forward. Closing the dashboard leaves Localfox running in the menu bar.
+- **Show in Dashboard** clears any previous search so the selected service is visible.
+
 ## [1.7.1] - 2026-12-19
 
 ### Added
