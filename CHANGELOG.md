@@ -2,6 +2,22 @@
 
 Notable changes to Localfox. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] - 2026-12-20
+
+### Added
+
+- Localfox now speaks Czech, French, German and Spanish. It follows your macOS language. To use another one just for Localfox, open System Settings > General > Language & Region > Applications. Some technical details in error messages stay in English.
+
+### Changed
+
+- Errors from the helper and from SSH tunnels put the technical detail on its own line, apart from what to do next.
+
+### Fixed
+
+- Servers started by Localfox no longer inherit the agent session that was active when Localfox read your shell environment, so Portfox stops marking them as left over from it.
+- Hovering over a project or worktree shows its buttons without a background box behind them.
+- The error for a check outside your Mac names Localfox instead of Portfox.
+
 ## [2.1.0] - 2026-12-20
 
 ### Added
