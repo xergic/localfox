@@ -174,6 +174,20 @@ The helper receives each route’s ID, domain, port and loopback address family.
 the Caddy config and chooses the corresponding numeric loopback address. Every connecting
 client is checked against a code signing requirement pinned to the bundle ID and Team ID.
 
+## Organizing projects
+
+Drag projects in the dashboard sidebar to reorder them. Click the folder with a plus
+to create a group, then drop projects on its name or use **Move to Group** in a
+project’s menu. Drag group headings to reorder groups. Drop a project on **Projects**
+to ungroup it. Removing a group keeps its projects.
+
+The menu bar and dashboard share the order and collapsed groups. Pins stay at the top.
+Unpinning returns a project to its group. Search reveals matches inside closed groups.
+
+When adding a folder with no runnable script or declared workspace, Localfox checks
+its immediate subfolders for runnable packages. Select the services you want in
+**Add Project**. Each runs in its own folder with its own package manager.
+
 ## Editing projects
 
 In the dashboard, hover over a project and click the pencil. Click the trash icon beside

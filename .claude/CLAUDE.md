@@ -258,6 +258,17 @@ Unlike Portfox, detectors here run against a cold directory with no process, so 
 Portfox's detector catalogue is actively growing. Keep `Signal` and `RuleBasedDetector`
 structurally identical to `PortfoxKit`'s so new rows port across as data.
 
+## Project organization
+
+The dashboard sidebar owns drag and drop. The popover shares its pinned-first order
+and group disclosure state through `Preferences.projectLayout`. Use `visibleRows`
+for both lists and popover keyboard navigation. Dashboard service listings include
+collapsed projects. Search opens matching groups without changing saved preferences.
+
+When the root has no development script and no declared workspace, offer services
+from immediate child packages in one project. Prefer each child's own package manager
+and lockfile. Keep the scan one level deep.
+
 ## Appearance
 
 `Theme` maps its tokens to system semantic colours, so selection and primary buttons
@@ -270,7 +281,7 @@ for the selected service. The dashboard remembers the inspector toggle in
 `dashboard.showsInspector`. Pass `-dashboard.showsInspector NO` to capture
 the table on its own.
 
-Preferences snapshots use an offscreen `NSHostingView` for native controls.
+Dashboard and preferences snapshots use an offscreen `NSHostingView` for drag targets and native controls.
 Pass `--snapshot-prefs out.png --preferences-category appearance` to capture a tab.
 
 **A dynamic `NSColor` resolves under `ImageRenderer` too**, against the

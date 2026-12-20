@@ -422,7 +422,7 @@ final class AppState {
             return
         }
         await stopAll(services)
-        preferences.pinnedProjectIDs.remove(projectID)
+        preferences.projectLayout.removeProject(projectID)
         Telemetry.send(.projectRemoved)
         services.forEach(forget)
         await syncProxy()

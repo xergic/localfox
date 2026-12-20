@@ -9,8 +9,13 @@ struct DashboardSidebar: View {
 
     @Environment(AppState.self) private var state
 
+    @State private var editingGroup: ProjectLayout.Group?
+    @State private var groupName = ""
+    @State private var showingEditor = false
+
     var body: some View {
-        let listings = state.listings()
+        let sections = state.sections()
+        let listings = state.listings(in: sections)
         VStack(spacing: 0) {
             // The traffic lights sit here.
             Color.clear.frame(height: Theme.Metrics.toolbarHeight)
@@ -30,12 +35,28 @@ struct DashboardSidebar: View {
                         }
                     }
 
-                    heading("Projects").padding(.top, 10)
-                    ForEach(state.orderedProjects) { project in
-                        SidebarProject(project: project, listings: listings)
+                    HStack {
+                        heading("Projects")
+                        Spacer()
+                        IconButton(symbol: "folder.badge.plus", help: "New Group", symbolSize: 13, frameSize: 24) {
+                            editGroup()
+                        }
+                    }
+                    .padding(.top, 8)
+                    .contentShape(Rectangle())
+                    .modifier(SidebarDrop(section: .ungrouped))
+                    .help("Drop a project here to remove it from its group")
+                    ForEach(sections) { section in
+                        if let group = section.group {
+                            groupHeader(group, count: section.rows.count)
+                        }
+                        ForEach(section.visibleRows, id: \.project.id) { row in
+                            SidebarProject(project: row.project, listings: listings, section: section.id)
+                                .padding(.leading, section.group == nil ? 0 : 13)
+                        }
                     }
                     Button {
-                        popUpMenu([("Add Project…", addProject), ("Route a Port…", addRoute)])
+                        popUpMenu([("Add Project…", addProject), ("New Group…", { editGroup() }), ("Route a Port…", addRoute)])
                     } label: {
                         Label("Add…", systemImage: "plus")
                             .font(.system(size: 12.5))
@@ -52,6 +73,57 @@ struct DashboardSidebar: View {
             UpdateBanner()
             Divider()
             footer
+        }
+        .alert(editingGroup == nil ? "New Group" : "Rename Group", isPresented: $showingEditor) {
+            TextField("Group name", text: $groupName)
+            Button("Cancel", role: .cancel) {}
+            Button(editingGroup == nil ? "Create" : "Rename") { saveGroup() }
+                .disabled(!canSaveGroup)
+        }
+    }
+
+    private func groupHeader(_ group: ProjectLayout.Group, count: Int) -> some View {
+        HStack(spacing: 0) {
+            ProjectGroupHeader(group: group, count: count)
+            Menu { groupActions(group) } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Group actions")
+                .padding(.trailing, 8)
+        }
+        .contentShape(Rectangle())
+        .contextMenu { groupActions(group) }
+        .draggable(SidebarDrag.group(group.id))
+        .modifier(SidebarDrop(section: .group(group.id)))
+        .help("Drag to reorder groups or drop a project here")
+    }
+
+    @ViewBuilder private func groupActions(_ group: ProjectLayout.Group) -> some View {
+        Button("Rename Group…") { editGroup(group) }
+        Button("Ungroup Projects and Remove Group") { state.preferences.projectLayout.removeGroup(group.id) }
+    }
+
+    private func editGroup(_ group: ProjectLayout.Group? = nil) {
+        editingGroup = group
+        groupName = group?.name ?? ""
+        showingEditor = true
+    }
+
+    private var trimmedName: String { groupName.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var canSaveGroup: Bool {
+        !trimmedName.isEmpty && !state.preferences.projectLayout.groups.contains {
+            $0.id != editingGroup?.id && $0.name.localizedCaseInsensitiveCompare(trimmedName) == .orderedSame
+        }
+    }
+
+    private func saveGroup() {
+        guard canSaveGroup else { return }
+        if let index = state.preferences.projectLayout.groups.firstIndex(where: { $0.id == editingGroup?.id }) {
+            state.preferences.projectLayout.groups[index].name = trimmedName
+        } else {
+            state.preferences.projectLayout.groups.append(.init(name: trimmedName))
         }
     }
 
@@ -169,6 +241,7 @@ extension SidebarRow where Accessory == EmptyView {
 private struct SidebarProject: View {
     let project: Project
     let listings: [ServiceListing]
+    let section: ProjectLayout.Section
 
     @Environment(AppState.self) private var state
     @State private var isConfirmingRemove = false
@@ -205,6 +278,8 @@ private struct SidebarProject: View {
             }
             .onHover { isHovering = $0 }
             .contextMenu { menu }
+            .draggable(SidebarDrag.project(project.id))
+            .modifier(SidebarDrop(section: section, projectID: project.id))
             .help(project.displayPath ?? project.name)
             .popover(isPresented: $isPickingIcon, arrowEdge: .trailing) {
                 IconPickerView(
@@ -259,6 +334,10 @@ private struct SidebarProject: View {
         }
     }
 
+    private func move(to destination: ProjectLayout.Section) {
+        state.preferences.projectLayout.moveProject(project.id, to: destination, in: state.projects)
+    }
+
     @ViewBuilder
     private var menu: some View {
         if project.services.contains(where: { state.status(of: $0).canStop }) {
@@ -268,6 +347,16 @@ private struct SidebarProject: View {
         }
         Divider()
         Button(state.isPinned(project) ? "Unpin" : "Pin to Top") { state.togglePin(project) }
+        if !state.preferences.projectLayout.groups.isEmpty {
+            Menu("Move to Group") {
+                ForEach(state.preferences.projectLayout.groups) { group in
+                    Button(group.name) { move(to: .group(group.id)) }
+                        .disabled(section == .group(group.id))
+                }
+                Divider()
+                Button("Ungrouped") { move(to: .ungrouped) }.disabled(section == .ungrouped)
+            }
+        }
         Button("Change Icon…") {
             assets = state.projectAssets(for: project)
             isPickingIcon = true

@@ -200,7 +200,7 @@ enum SnapshotRenderer {
         let appearance = state.appearance.nsAppearance ?? .currentDrawing()
         var rendered: NSImage?
         appearance.performAsCurrentDrawingAppearance {
-            if request.surface == .preferences || request.surface == .about {
+            if request.surface == .preferences || request.surface == .about || request.surface == .dashboard {
                 rendered = renderNativeControls(content, appearance: appearance)
             } else {
                 let renderer = ImageRenderer(content: content)
@@ -227,7 +227,7 @@ enum SnapshotRenderer {
         exit(0)
     }
 
-    /// Links, switches, segmented pickers and shortcut recorders need an AppKit
+    /// Drag targets, links, switches, segmented pickers and shortcut recorders need an AppKit
     /// drawing context. The hosting window stays offscreen for the entire capture.
     private static func renderNativeControls(_ content: some View, appearance: NSAppearance) -> NSImage? {
         let view = NSHostingView(rootView: content)

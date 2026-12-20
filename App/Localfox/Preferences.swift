@@ -1,5 +1,7 @@
 import Foundation
+import LocalfoxKit
 import Observation
+import OSLog
 
 /// The settings Localfox keeps for itself.
 ///
@@ -60,15 +62,17 @@ final class Preferences {
     /// One line per service in the popover and the dashboard sidebar.
     var compactRows: Bool { didSet { write(compactRows, Key.compactRows, oldValue) } }
 
-    /// Projects kept at the top of both lists. Here rather than on `Project`,
-    /// because the order of a list is the user's view, not a fact about the project.
-    var pinnedProjectIDs: Set<UUID> {
+    var projectLayout: ProjectLayout {
         didSet {
-            guard pinnedProjectIDs != oldValue else { return }
-            defaults.set(pinnedProjectIDs.map(\.uuidString), forKey: Self.pinnedProjectsKey)
+            guard projectLayout != oldValue else { return }
+            do {
+                defaults.set(try JSONEncoder().encode(projectLayout), forKey: Self.layoutKey)
+            } catch {
+                Logger().error("Could not save project layout: \(error.localizedDescription)")
+            }
         }
     }
-    private static let pinnedProjectsKey = "projects.pinned"
+    private static let layoutKey = "projects.layout"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -83,8 +87,19 @@ final class Preferences {
         notifiesCrashes = defaults.bool(forKey: Key.notifiesCrashes.key)
         showsVersions = defaults.bool(forKey: Key.showsVersions.key)
         compactRows = defaults.bool(forKey: Key.compactRows.key)
-        let pinned = defaults.stringArray(forKey: Self.pinnedProjectsKey) ?? []
-        pinnedProjectIDs = Set(pinned.compactMap(UUID.init(uuidString:)))
+        projectLayout = Self.readLayout(from: defaults)
+    }
+
+    private static func readLayout(from defaults: UserDefaults) -> ProjectLayout {
+        if let data = defaults.data(forKey: layoutKey) {
+            do {
+                return try JSONDecoder().decode(ProjectLayout.self, from: data)
+            } catch {
+                Logger().error("Could not load project layout: \(error.localizedDescription)")
+            }
+        }
+        let pinned = defaults.stringArray(forKey: "projects.pinned") ?? []
+        return ProjectLayout(pinned: Set(pinned.compactMap(UUID.init(uuidString:))))
     }
 
     private func write(_ value: Bool, _ flag: Flag, _ oldValue: Bool) {

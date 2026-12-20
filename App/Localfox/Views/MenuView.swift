@@ -20,7 +20,7 @@ struct MenuView: View {
 
     var body: some View {
         let visible = state.sections(matching: query)
-        let ordered = visible.flatMap { section in
+        let ordered = visible.flatMap(\.visibleRows).flatMap { section in
             section.project.services + section.worktrees
                 .filter { !query.isEmpty || state.showsRows(of: $0) }
                 .flatMap(\.services)
@@ -260,22 +260,31 @@ struct MenuView: View {
         }
     }
 
-    private func list(_ sections: [(project: Project, worktrees: [WorktreeCheckout])], selectedID: UUID?) -> some View {
+    private func list(_ sections: [ProjectListSection], selectedID: UUID?) -> some View {
         ScrollViewReader { proxy in
             MeasuredScrollView(height: $listHeight, maximum: Theme.Metrics.maximumListHeight, scrolls: scrolls) {
                 VStack(alignment: .leading, spacing: 5) {
                     if let error = state.lastError {
                         ErrorBanner(message: error) { state.clearError() }
                     }
-                    ForEach(Array(sections.enumerated()), id: \.element.project.id) { index, section in
-                        if index > 0 { Divider().padding(.horizontal, Theme.Metrics.listRowPaddingH) }
-                        ProjectSection(
-                            project: section.project,
-                            worktrees: section.worktrees,
-                            forcesHover: forcesHover,
-                            keyboardSelectionID: selectedID,
-                            opensWorktrees: !query.isEmpty
-                        )
+                    ForEach(sections) { section in
+                        if section.id != sections.first?.id { separator }
+                        if let group = section.group {
+                            ProjectGroupHeader(
+                                group: group, count: section.rows.count,
+                                searching: !query.trimmingCharacters(in: .whitespaces).isEmpty
+                            )
+                        }
+                        ForEach(section.visibleRows, id: \.project.id) { row in
+                            if row.project.id != section.rows.first?.project.id { separator }
+                            ProjectSection(
+                                project: row.project,
+                                worktrees: row.worktrees,
+                                forcesHover: forcesHover,
+                                keyboardSelectionID: selectedID,
+                                opensWorktrees: !query.isEmpty
+                            )
+                        }
                     }
                 }
                 .padding(.horizontal, Theme.Metrics.listInset)
@@ -286,6 +295,10 @@ struct MenuView: View {
                 proxy.scrollTo(selectedID)
             }
         }
+    }
+
+    private var separator: some View {
+        Divider().padding(.horizontal, Theme.Metrics.listRowPaddingH)
     }
 
     private func footer(target: Service?) -> some View {

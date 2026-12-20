@@ -40,7 +40,11 @@ extension AppState {
     /// Every service the table can show for this search, before the sidebar
     /// narrows it. The sidebar counts from the same list.
     func listings(matching query: String = "") -> [ServiceListing] {
-        sections(matching: query).flatMap { section in
+        listings(in: sections(matching: query))
+    }
+
+    func listings(in sections: [ProjectListSection]) -> [ServiceListing] {
+        sections.flatMap(\.rows).flatMap { section in
             section.project.services.map { ServiceListing(project: section.project, service: $0) }
                 + section.worktrees.flatMap { checkout in
                     checkout.services.map { ServiceListing(project: section.project, service: $0, checkout: checkout) }

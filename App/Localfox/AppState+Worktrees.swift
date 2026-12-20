@@ -61,25 +61,4 @@ extension AppState {
         let status = statuses[id] ?? .stopped
         return status.isActive || status.isTransitioning
     }
-
-    /// Projects and their worktrees narrowed by the popover's search. A parent
-    /// that does not match keeps its heading when one of its worktrees does.
-    func sections(matching query: String) -> [(project: Project, worktrees: [WorktreeCheckout])] {
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else {
-            return orderedProjects.map { ($0, worktrees.checkouts(for: $0.id)) }
-        }
-        let port: (Service) -> Int? = { self.status(of: $0).port }
-        let matched = Dictionary(
-            orderedProjects.matching(query, port: port).map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        return orderedProjects.compactMap { project in
-            let trees = worktrees.checkouts(for: project.id).compactMap { $0.matching(query, port: port) }
-            if let shown = matched[project.id] { return (shown, trees) }
-            guard !trees.isEmpty else { return nil }
-            var heading = project
-            heading.services = []
-            return (heading, trees)
-        }
-    }
 }
