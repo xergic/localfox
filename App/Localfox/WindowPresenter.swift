@@ -18,7 +18,7 @@ final class WindowPresenter: NSObject, NSPopoverDelegate {
         shared.openWindow = openWindow
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         shared.item = item
-        item.button?.image = glyph
+        item.button?.image = NSImage(resource: .menuBarIcon)
         item.button?.imagePosition = .imageLeading
         item.button?.setAccessibilityLabel("Localfox")
         item.button?.target = shared
@@ -120,15 +120,6 @@ final class WindowPresenter: NSObject, NSPopoverDelegate {
         // viewDidMoveToWindow. Keep observing it across close and reopen.
         NSApp.setActivationPolicy(.accessory)
     }
-
-    private static let glyph: NSImage = {
-        let image = NSImage(
-            systemSymbolName: "server.rack",
-            accessibilityDescription: "Localfox"
-        )?.withSymbolConfiguration(.init(pointSize: 14, weight: .medium)) ?? NSImage()
-        image.isTemplate = true
-        return image
-    }()
 }
 
 /// SwiftUI may not update the representable again after attaching it to a window.
