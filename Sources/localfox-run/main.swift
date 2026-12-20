@@ -69,7 +69,11 @@ enum CLI {
 
         print(scan.name)
         print("  root      \(scan.root.path)")
-        print("  manager   \(scan.packageManager.packageManager.displayName)  (\(scan.packageManager.reason))")
+        if scan.usesSubfolders {
+            print("  manager   detected per subfolder")
+        } else {
+            print("  manager   \(scan.packageManager.packageManager.displayName)  (\(scan.packageManager.reason))")
+        }
         if scan.isWorkspace {
             print("  workspace yes")
         }

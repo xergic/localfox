@@ -312,11 +312,17 @@ struct EditProjectSheet: View {
         let apexIndex = commandIndices.firstIndex {
             rows[$0].originalDomain == "\(LocalDomain.slug(project.name)).localhost"
         }
-        let generated = ProjectDomains.hosts(directoryNames: names, projectSlug: oldSlug, apexIndex: apexIndex)
-        let suggested = ProjectDomains.hosts(directoryNames: names, projectSlug: newSlug, apexIndex: apexIndex)
-
-        for (position, index) in commandIndices.enumerated() where rows[index].domain == generated[position] {
-            rows[index].domain = suggested[position]
+        var variants = [names]
+        if let root = project.directory {
+            let shortNames = names.map { ProjectDomains.memberName($0, parent: root.lastPathComponent) }
+            if shortNames != names { variants.append(shortNames) }
+        }
+        for variant in variants {
+            let generated = ProjectDomains.hosts(directoryNames: variant, projectSlug: oldSlug, apexIndex: apexIndex)
+            let suggested = ProjectDomains.hosts(directoryNames: variant, projectSlug: newSlug, apexIndex: apexIndex)
+            for (position, index) in commandIndices.enumerated() where rows[index].domain == generated[position] {
+                rows[index].domain = suggested[position]
+            }
         }
     }
 

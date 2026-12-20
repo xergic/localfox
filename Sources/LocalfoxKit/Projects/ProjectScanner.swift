@@ -39,6 +39,7 @@ public struct ProjectScan: Sendable {
     public var root: URL
     public var packageManager: PackageManagerResolution
     public var isWorkspace: Bool
+    public var usesSubfolders: Bool = false
     public var candidates: [CandidateService]
     public var warnings: [String]
 
@@ -78,7 +79,8 @@ public struct ProjectScanner: Sendable {
     public func scan(directory: URL) throws -> ProjectScan {
         let root = directory.standardizedFileURL
         let context = try DirectoryContext(url: root, fileSystem: fileSystem)
-        let manager = PackageManagerDetector(fileSystem: fileSystem).resolve(in: root)
+        let detector = PackageManagerDetector(fileSystem: fileSystem)
+        let manager = detector.resolve(in: root)
 
         let members = workspaceMembers(of: context, root: root)
         let isWorkspace = !members.isEmpty
@@ -88,15 +90,23 @@ public struct ProjectScanner: Sendable {
         var warnings: [String] = []
         var candidates: [CandidateService] = []
 
-        let directories = isWorkspace ? members : [root]
-        for memberDirectory in directories {
-            guard let candidate = candidate(
-                at: memberDirectory,
-                root: root,
-                projectSlug: projectSlug,
-                manager: manager.packageManager
-            ) else { continue }
-            candidates.append(candidate)
+        var usesSubfolders = false
+        if isWorkspace {
+            candidates = members.compactMap { directory in
+                guard let member = try? DirectoryContext(url: directory, fileSystem: fileSystem) else { return nil }
+                return candidate(in: member, projectSlug: projectSlug, manager: manager.packageManager)
+            }
+        } else if let service = candidate(in: context, projectSlug: projectSlug, manager: manager.packageManager) {
+            candidates = [service]
+        } else if context.workspaceGlobs.isEmpty {
+            candidates = immediateProjectFolders(in: context).compactMap { directory in
+                guard let child = try? DirectoryContext(url: directory, fileSystem: fileSystem) else { return nil }
+                return candidate(
+                    in: child, projectSlug: projectSlug, manager: detector.manager(for: child, fallback: manager.packageManager),
+                    name: ProjectDomains.memberName(directory.lastPathComponent, parent: root.lastPathComponent)
+                )
+            }
+            usesSubfolders = !candidates.isEmpty
         }
 
         if candidates.isEmpty {
@@ -113,9 +123,21 @@ public struct ProjectScanner: Sendable {
             root: root,
             packageManager: manager,
             isWorkspace: isWorkspace,
+            usesSubfolders: usesSubfolders,
             candidates: candidates,
             warnings: warnings
         )
+    }
+
+    private func immediateProjectFolders(in context: DirectoryContext) -> [URL] {
+        let excluded: Set<String> = ["node_modules", "vendor", "dist", "build", "coverage"]
+        return context.entries.sorted().compactMap { name in
+            guard !name.hasPrefix("."), !excluded.contains(name.lowercased()) else { return nil }
+            let url = context.url.appendingPathComponent(name, isDirectory: true)
+            guard fileSystem.isDirectory(url), !fileSystem.isSymbolicLink(url),
+                  fileSystem.exists(url.appendingPathComponent("package.json")) else { return nil }
+            return url
+        }
     }
 
     // MARK: - Members
@@ -148,23 +170,19 @@ public struct ProjectScanner: Sendable {
     }
 
     private func candidate(
-        at directory: URL,
-        root: URL,
+        in context: DirectoryContext,
         projectSlug: String,
-        manager: PackageManager
+        manager: PackageManager,
+        name: String? = nil
     ) -> CandidateService? {
-        guard let context = try? DirectoryContext(url: directory, fileSystem: fileSystem) else {
-            return nil
-        }
         let detection = engine.detect(context.detectionContext())
         guard let script = CommandBuilder.preferredScript(
             in: context.scripts, framework: detection.type
         ) else { return nil }
 
-        let basename = directory.lastPathComponent
         return CandidateService(
-            name: Self.displayName(basename),
-            directory: directory,
+            name: Self.displayName(name ?? context.url.lastPathComponent),
+            directory: context.url,
             framework: detection.type,
             confidence: detection.confidence,
             evidence: detection.evidence.filter(\.matched).map(\.description),
@@ -195,7 +213,7 @@ public struct ProjectScanner: Sendable {
         }
 
         let hosts = ProjectDomains.hosts(
-            directoryNames: scored.map(\.directory.lastPathComponent),
+            directoryNames: scored.map(\.name),
             projectSlug: projectSlug,
             apexIndex: apexIndex
         )
@@ -204,15 +222,15 @@ public struct ProjectScanner: Sendable {
             scored[index].isApex = isApex
             scored[index].domain = LocalDomain(hosts[index]) ?? scored[index].domain
             scored[index].isSelected = isApex
-                || Self.interestingNames.contains(scored[index].directory.lastPathComponent.lowercased())
+                || Self.interestingNames.contains(scored[index].name.lowercased())
         }
         return scored
     }
 
     private func apexScore(_ candidate: CandidateService, projectSlug: String) -> Int {
         var score = 0
-        let name = candidate.directory.lastPathComponent.lowercased()
-        if name == "web" || candidate.directory.path.contains("/apps/web") { score += 50 }
+        let name = candidate.name.lowercased()
+        if ["web", "front", "frontend"].contains(name) || candidate.directory.path.contains("/apps/web") { score += 50 }
         if LocalDomain.slug(name) == projectSlug { score += 40 }
         switch candidate.framework {
         case .nextJS, .nuxt, .svelteKit, .astro: score += 20

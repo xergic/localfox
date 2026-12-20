@@ -30,7 +30,7 @@ public struct PackageManagerDetector: Sendable {
         let ancestors = ancestors(of: directory)
         for ancestor in ancestors {
             if let field = packageManagerField(in: ancestor),
-               let manager = PackageManager(rawValue: field.split(separator: "@", maxSplits: 1).first.map(String.init) ?? "") {
+               let manager = declaredManager(field) {
                 return PackageManagerResolution(packageManager: manager, reason: "packageManager: \(field)")
             }
         }
@@ -42,6 +42,19 @@ public struct PackageManagerDetector: Sendable {
             }
         }
         return PackageManagerResolution(packageManager: .npm, reason: "default")
+    }
+
+    /// Independent repositories can use different managers under the same parent.
+    func manager(for child: DirectoryContext, fallback: PackageManager) -> PackageManager {
+        if let field = child.packageManagerField, let declared = declaredManager(field) { return declared }
+        if let lockfile = PackageManager.lockfileNames.first(where: child.lockfiles.contains) {
+            return manager(for: lockfile)
+        }
+        return fallback
+    }
+
+    private func declaredManager(_ field: String) -> PackageManager? {
+        PackageManager(rawValue: String(field.prefix { $0 != "@" }))
     }
 
     public func detect(in directory: URL) -> PackageManagerResolution {

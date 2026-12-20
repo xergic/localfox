@@ -6,6 +6,13 @@ import Foundation
 /// exactly what the scan would have produced, and a second copy of the rule
 /// would drift from the first the day either one changes.
 public enum ProjectDomains {
+    /// A sibling repository like wishfox-api is already scoped by wishfox.localhost.
+    public static func memberName(_ directory: String, parent: String) -> String {
+        let prefix = parent + "-"
+        guard directory.count > prefix.count, directory.lowercased().hasPrefix(prefix.lowercased()) else { return directory }
+        return String(directory.dropFirst(prefix.count))
+    }
+
     /// Hosts for a whole project, in the order the members were given.
     ///
     /// `apexIndex` is the member that gets the bare `<project>.localhost`.

@@ -36,6 +36,57 @@ struct ProjectScannerTests {
         #expect(result.candidates[0].command == "pnpm dev")
     }
 
+    @Test("falls back to runnable direct child packages with their own managers")
+    func subfolderFallback() throws {
+        let result = try scan([
+            "/w/package.json": #"{"name":"wishfox","packageManager":"bun@1.2.0"}"#,
+            "/w/web/package.json": #"{"dependencies":{"next":"15"},"scripts":{"dev":"next dev"}}"#,
+            "/w/web/yarn.lock": "",
+            "/w/api/package.json": #"{"dependencies":{"express":"5"},"scripts":{"dev":"node index.js"}}"#,
+            "/w/api/pnpm-lock.yaml": "",
+            "/w/library/package.json": #"{"scripts":{"build":"tsc"}}"#,
+            "/w/.hidden/package.json": #"{"scripts":{"dev":"vite"}}"#,
+            "/w/vendor/package.json": #"{"scripts":{"dev":"vite"}}"#,
+            "/w/node_modules/package.json": #"{"scripts":{"dev":"vite"}}"#,
+            "/w/dist/package.json": #"{"scripts":{"dev":"vite"}}"#,
+            "/w/archive/ignored/package.json": #"{"scripts":{"dev":"vite"}}"#
+        ])
+        #expect(result.usesSubfolders)
+        #expect(result.candidates.map(\.name) == ["API", "Web"])
+        #expect(result.candidates.map(\.command) == ["pnpm dev", "yarn dev"])
+        #expect(result.project().services.count == 2)
+    }
+
+    @Test("a parent without a manifest groups sibling repositories and favors the front end")
+    func siblingRepositories() throws {
+        let script = #"{"scripts":{"dev":"vite"}}"#
+        let result = try scan([
+            "/Wishfox/wishfox-admin/package.json": script,
+            "/Wishfox/wishfox-api/package.json": script,
+            "/Wishfox/wishfox-front/package.json": script,
+            "/Wishfox/wishfox-extra/package.json": script
+        ], at: "/Wishfox")
+        #expect(result.name == "Wishfox")
+        #expect(result.candidates.map(\.domain.value) == [
+            "admin.wishfox.localhost", "api.wishfox.localhost", "extra.wishfox.localhost", "wishfox.localhost"
+        ])
+        #expect(result.project().services.map(\.name) == ["Admin", "API", "Front"])
+        #expect(result.project().services.last?.directory?.path == "/Wishfox/wishfox-front")
+    }
+
+    @Test("a root script or a declared workspace takes priority over unrelated siblings")
+    func explicitProjects() throws {
+        let script = #"{"scripts":{"dev":"vite"}}"#
+        let root = try scan(["/w/package.json": script, "/w/child/package.json": script])
+        #expect(!root.usesSubfolders)
+        #expect(root.candidates.map(\.directory.path) == ["/w"])
+        var tree = monorepo
+        tree["/w/child/package.json"] = script
+        let workspace = try scan(tree)
+        #expect(!workspace.usesSubfolders)
+        #expect(workspace.candidates.count == 3)
+    }
+
     @Test("a workspace is recognised as one")
     func detectsWorkspace() throws {
         #expect(try scan(monorepo).isWorkspace)

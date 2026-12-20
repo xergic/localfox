@@ -5,6 +5,11 @@ public protocol FileSystemReading: Sendable {
     func isDirectory(_ url: URL) -> Bool
     func contentsOfDirectory(at url: URL) throws -> [String]
     func data(at url: URL) throws -> Data
+    func isSymbolicLink(_ url: URL) -> Bool
+}
+
+public extension FileSystemReading {
+    func isSymbolicLink(_ url: URL) -> Bool { false }
 }
 
 public struct RealFileSystem: FileSystemReading {
@@ -17,6 +22,10 @@ public struct RealFileSystem: FileSystemReading {
     public func isDirectory(_ url: URL) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    public func isSymbolicLink(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? false
     }
 
     public func contentsOfDirectory(at url: URL) throws -> [String] {

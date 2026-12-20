@@ -134,11 +134,15 @@ struct AddProjectSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         LabelledField(label: "Name", text: $projectName)
                         CardDivider()
-                        LabeledRow(
-                            label: "Package manager",
-                            value: "\(scan.packageManager.packageManager.displayName)  (\(scan.packageManager.reason))",
-                            valueFont: .lfDetail
-                        )
+                        if scan.usesSubfolders {
+                            LabeledRow(label: "Subfolders", value: "\(scan.candidates.count) runnable", valueFont: .lfDetail)
+                        } else {
+                            LabeledRow(
+                                label: "Package manager",
+                                value: "\(scan.packageManager.packageManager.displayName)  (\(scan.packageManager.reason))",
+                                valueFont: .lfDetail
+                            )
+                        }
                         if scan.isWorkspace {
                             CardDivider()
                             LabeledRow(label: "Workspace", value: "Yes, \(scan.candidates.count) runnable packages", valueFont: .lfDetail)
@@ -151,7 +155,7 @@ struct AddProjectSheet: View {
                 }
 
                 ForEach($candidates) { $candidate in
-                    ServiceEditor(candidate: $candidate, clash: clash(for: candidate))
+                    ServiceEditor(candidate: $candidate, clash: clash(for: candidate), showsFolder: scan.usesSubfolders)
                 }
             }
             .padding(16)
@@ -276,6 +280,7 @@ struct AddProjectSheet: View {
 private struct ServiceEditor: View {
     @Binding var candidate: AddProjectSheet.EditableService
     let clash: String?
+    let showsFolder: Bool
 
     var body: some View {
         DetailCard(
@@ -293,6 +298,11 @@ private struct ServiceEditor: View {
                     TintedBadge(text: candidate.framework.displayName, tint: Theme.secondaryText)
                 }
 
+                if showsFolder {
+                    Label(candidate.directory.lastPathComponent, systemImage: "folder")
+                        .font(.lfDetail)
+                        .foregroundStyle(Theme.secondaryText)
+                }
                 if !candidate.evidence.isEmpty {
                     Text(candidate.evidence.map { "✓ \($0)" }.joined(separator: "\n"))
                         .font(.system(size: 10))
