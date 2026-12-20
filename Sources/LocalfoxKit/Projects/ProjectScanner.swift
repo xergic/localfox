@@ -112,8 +112,14 @@ public struct ProjectScanner: Sendable {
         if candidates.isEmpty {
             warnings.append(
                 isWorkspace
-                    ? "No workspace package has a development script."
-                    : "No development script in package.json. Set the command by hand."
+                    ? String(
+                        localized: "No workspace package has a development script.",
+                        comment: "Warning in Add Project when scanning a workspace finds no runnable packages"
+                    )
+                    : String(
+                        localized: "No development script in package.json. Set the command by hand.",
+                        comment: "Warning in Add Project when scanning a project finds no dev script"
+                    )
             )
         }
 

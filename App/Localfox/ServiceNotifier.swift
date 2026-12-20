@@ -37,7 +37,10 @@ final class ServiceNotifier {
         self.delegate = delegate
         let center = UNUserNotificationCenter.current()
         center.delegate = delegate
-        let restart = UNNotificationAction(identifier: Self.restartAction, title: "Restart")
+        let restart = UNNotificationAction(
+            identifier: Self.restartAction,
+            title: String(localized: "Restart", comment: "Action to restart a service")
+        )
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.category, actions: [restart], intentIdentifiers: [])
         ])
@@ -54,8 +57,14 @@ final class ServiceNotifier {
     func post(_ failure: ServiceStatus.Failure, of service: Service) {
         guard delegate != nil else { return }
         let content = UNMutableNotificationContent()
-        content.title = "\(service.name) stopped"
-        content.body = "\(service.domain.value). \(ServiceDetailPane.explain(failure.reason))"
+        content.title = String(
+            localized: "\(service.name) stopped",
+            comment: "Notification title when a service stops unexpectedly"
+        )
+        content.body = String(
+            localized: "\(service.domain.value). \(ServiceDetailPane.explain(failure.reason))",
+            comment: "Notification body with the service domain and failure explanation"
+        )
         content.categoryIdentifier = Self.category
         content.userInfo = [Self.serviceKey: service.id.uuidString]
         UNUserNotificationCenter.current().add(
@@ -67,7 +76,10 @@ final class ServiceNotifier {
     func postReady(_ service: Service) {
         guard delegate != nil else { return }
         let content = UNMutableNotificationContent()
-        content.title = "\(service.name) is ready"
+        content.title = String(
+            localized: "\(service.name) is ready",
+            comment: "Notification title when a service finishes starting"
+        )
         content.body = service.domain.value
         if let url = URL(string: "https://\(service.domain.value)") {
             content.userInfo = [Self.urlKey: url.absoluteString]

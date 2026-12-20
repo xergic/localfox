@@ -53,7 +53,7 @@ struct IconPickerView: View {
             Text("Icon for \(projectName)")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)
-            Text("\(assets.count) image\(assets.count == 1 ? "" : "s") found in the project")
+            Text("\(assets.count) images found in the project")
                 .font(.system(size: 10))
                 .foregroundStyle(Theme.secondaryText)
         }
@@ -106,7 +106,7 @@ struct IconPickerView: View {
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.image]
         panel.directoryURL = projectDirectory
-        panel.prompt = "Use Icon"
+        panel.prompt = String(localized: "Use Icon", comment: "Open panel confirm button when choosing a project icon")
 
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return nil }

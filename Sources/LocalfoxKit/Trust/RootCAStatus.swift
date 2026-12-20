@@ -78,8 +78,8 @@ public enum RootCAStatus: Hashable, Sendable {
             try await removeSuperseded(old)
             return nil
         } catch {
-            return "The new Localfox certificate is trusted. The older certificate (SHA-256 \(old)) "
-                + "could not be removed. \(error.localizedDescription)"
+            // swiftlint:disable:next line_length
+            return String(localized: "The new Localfox certificate is trusted. The older certificate (SHA-256 \(old)) could not be removed. \(error.localizedDescription)", comment: "Warning after trusting a new root CA when removing the superseded certificate fails; placeholders are SHA-256 fingerprint and error description")
         }
     }
 

@@ -17,7 +17,7 @@ struct PreferencesCard<Content: View>: View {
 
 /// A titled group of rows in a card, the preferences twin of `DetailCard`.
 struct PreferencesSection<Content: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -39,8 +39,8 @@ struct PreferenceDivider: View {
 }
 
 struct PreferenceRow<Control: View>: View {
-    let title: String
-    var subtitle: String?
+    let title: LocalizedStringKey
+    var subtitle: LocalizedStringKey?
     @ViewBuilder let control: () -> Control
 
     var body: some View {
@@ -59,7 +59,7 @@ struct PreferenceRow<Control: View>: View {
             Spacer(minLength: 12)
             control()
                 .fixedSize()
-                .accessibilityLabel(title)
+                .accessibilityLabel(Text(title))
         }
         .padding(.horizontal, Theme.Metrics.rowPaddingH)
         .padding(.vertical, 10)

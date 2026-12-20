@@ -165,13 +165,13 @@ public struct PortDiscovery: Sendable {
         public var errorDescription: String? {
             switch self {
             case let .timedOut(seconds):
-                """
-                No listening port appeared within \(seconds) seconds. The server may \
-                still be starting, or it may not be an HTTP server. Set the port by \
-                hand if Localfox cannot find it.
-                """
+                // swiftlint:disable:next line_length
+                String(localized: "No listening port appeared within \(seconds) seconds. The server may still be starting, or it may not be an HTTP server. Set the port by hand if Localfox cannot find it.", comment: "Error when port discovery times out waiting for a dev server to listen")
             case .processExited:
-                "The process exited before it opened a port."
+                String(
+                    localized: "The process exited before it opened a port.",
+                    comment: "Error when a spawned dev server exits before opening a listening port"
+                )
             }
         }
     }

@@ -10,7 +10,7 @@ struct AboutSheet: View {
             Text(AppInfo.name).font(.title2.bold())
             Text(AppInfo.fullVersionLabel).foregroundStyle(.secondary)
             Text(AppInfo.summary)
-            Text("Made by " + AppInfo.author).font(.callout).foregroundStyle(.secondary)
+            Text("Made by \(AppInfo.author)").font(.callout).foregroundStyle(.secondary)
             Link("View on GitHub", destination: AppInfo.repositoryURL)
             if Updater.shared.isAvailable {
                 Button("Check for Updates…") { state.checkForUpdates() }

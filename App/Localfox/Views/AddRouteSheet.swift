@@ -31,15 +31,28 @@ struct AddRouteSheet: View {
     static func portError(for text: String) -> String? {
         text.isEmpty || Service.routablePort(from: text) != nil
             ? nil
-            : "Use a port from 1 to 65535, other than 80 and 443"
+            : String(
+                localized: "Use a port from 1 to 65535, other than 80 and 443",
+                comment: "Inline validation error for an invalid service or route port"
+            )
     }
 
     private var portError: String? { Self.portError(for: port) }
 
     private var domainError: String? {
         guard !domain.isEmpty else { return nil }
-        guard let value = LocalDomain(domain) else { return "Must be a valid .localhost name" }
-        if let owner = state.domainOwner(of: value, excluding: []) { return "Already used by \(owner.name)" }
+        guard let value = LocalDomain(domain) else {
+            return String(
+                localized: "Must be a valid .localhost name",
+                comment: "Inline validation error when a domain is not a valid .localhost hostname"
+            )
+        }
+        if let owner = state.domainOwner(of: value, excluding: []) {
+            return String(
+                localized: "Already used by \(owner.name)",
+                comment: "Inline validation error when a .localhost domain is already used by another service"
+            )
+        }
         return nil
     }
 
@@ -63,10 +76,8 @@ struct AddRouteSheet: View {
                             LabelledField(label: "Name", text: $name)
                             LabelledField(label: "Domain", text: $domain, monospaced: true, error: domainError)
                             LabelledField(label: "Port", text: $port, monospaced: true, error: portError)
-                            Text(
-                                "Docker, an SSH forward or a server you started yourself. "
-                                    + "Localfox routes the domain while 127.0.0.1:<port> accepts connections."
-                            )
+                            // swiftlint:disable:next line_length
+                            Text("Docker, an SSH forward or a server you started yourself. Localfox routes the domain while 127.0.0.1:<port> accepts connections.")
                                 .font(.system(size: 10))
                                 .foregroundStyle(Theme.tertiaryText)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -131,7 +142,10 @@ struct AddRouteSheet: View {
                 Text("Folder")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondaryText)
-                Text(directory?.path ?? "None")
+                Text(directory?.path ?? String(
+                    localized: "None",
+                    comment: "Placeholder when no folder is set on a port route"
+                ))
                     .font(.lfSubtitle)
                     .foregroundStyle(directory == nil ? Theme.tertiaryText : Theme.primaryText)
                     .lineLimit(1)
@@ -162,7 +176,7 @@ struct AddRouteSheet: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
+        panel.prompt = String(localized: "Choose", comment: "Open panel confirm button when picking a folder")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         directory = url
     }

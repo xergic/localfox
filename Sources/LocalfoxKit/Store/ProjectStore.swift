@@ -39,26 +39,36 @@ public enum StoreError: Error, Equatable, Sendable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case let .unreadable(path, underlying):
-            "Could not read the Localfox configuration at \(path). \(underlying)"
+            String(
+                localized: "Could not read the Localfox configuration at \(path). \(underlying)",
+                comment: "Error when projects.json cannot be read; placeholders are file path and underlying error"
+            )
         case let .malformed(path, underlying):
-            "The Localfox configuration at \(path) is not valid. \(underlying)"
+            String(
+                localized: "The Localfox configuration at \(path) is not valid. \(underlying)",
+                comment: "Error when projects.json cannot be decoded; placeholders are file path and underlying error"
+            )
         case let .fromTheFuture(path, found, supported):
-            """
-            The Localfox configuration at \(path) was written by a newer version \
-            (format \(found), this build understands \(supported)). Update Localfox \
-            rather than letting it overwrite the file.
-            """
+            // swiftlint:disable:next line_length
+            String(localized: "The Localfox configuration at \(path) was written by a newer version (format \(String(found)), this build understands \(String(supported))). Update Localfox rather than letting it overwrite the file.", comment: "Error when projects.json uses a newer format version than supported; placeholders are path, file version, and supported version")
         case let .unwritable(path, underlying):
-            "Could not save the Localfox configuration to \(path). \(underlying)"
+            String(
+                localized: "Could not save the Localfox configuration to \(path). \(underlying)",
+                comment: "Error when projects.json cannot be written; placeholders are file path and underlying error"
+            )
         case .projectChanged:
-            "This project changed while it was open. Reopen it and try again."
+            String(
+                localized: "This project changed while it was open. Reopen it and try again.",
+                comment: "Error when saving a project that changed concurrently"
+            )
         case let .duplicateDomain(domain):
-            "\(domain) is already used by another service. Every domain must be unique."
+            String(
+                localized: "\(domain) is already used by another service. Every domain must be unique.",
+                comment: "Error when two services share a .localhost domain"
+            )
         case let .refusingToOverwrite(path):
-            """
-            Localfox could not read its configuration at \(path), so it will not save \
-            over it. Fix or move the file, then relaunch Localfox.
-            """
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not read its configuration at \(path), so it will not save over it. Fix or move the file, then relaunch Localfox.", comment: "Error refusing to overwrite projects.json after an earlier load failure")
         }
     }
 }

@@ -78,7 +78,13 @@ public enum DetectorCatalog {
             type: .node,
             threshold: 10,
             signals: [
-                .custom("package.json has a development script", 10) { context in
+                .custom(
+                    String(
+                        localized: "package.json has a development script",
+                        comment: "Detection evidence shown in Add Project for a Node.js project"
+                    ),
+                    10
+                ) { context in
                     guard let scripts = context.project?.scripts else { return false }
                     return scripts.keys.contains { $0 == "dev" || $0.contains("dev") }
                 }
@@ -88,7 +94,13 @@ public enum DetectorCatalog {
     ]
 
     private static func frameworkScript(_ binary: String, _ weight: Int) -> Signal {
-        .custom("a package script invokes \(binary)", weight) { context in
+        .custom(
+            String(
+                localized: "a package script invokes \(binary)",
+                comment: "Detection evidence shown in Add Project when a package.json script calls a framework CLI"
+            ),
+            weight
+        ) { context in
             context.project?.scripts.values.contains { $0.lowercased().containsToken(binary) } ?? false
         }
     }

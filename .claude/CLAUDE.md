@@ -33,6 +33,7 @@ make gen      # regenerate Localfox.xcodeproj from project.yml
 make caddy    # fetch and verify the pinned Caddy binary into Vendor/
 make cloudflared # fetch and verify the pinned cloudflared binary into Vendor/
 make snapshot # render the popover and dashboard to snapshots/
+make strings  # sync new UI strings into the string catalog
 make archive  # Release app and DMG into dist/
 ```
 
@@ -198,6 +199,31 @@ assigning. A blind write on a poll tick redraws the whole window.
 **No comments that restate the code.** The existing comments explain *why* a non-obvious
 choice was made, usually with the concrete bug that forced it. Match that bar or write
 nothing. Code ported from Portfox keeps its comments verbatim.
+
+## Localization
+
+The app ships in English, Czech, German, Spanish and French and follows the system
+language. `App/Localfox/Resources/Localizable.xcstrings` holds every string, the kit's
+included. After a UI string changes, run `make strings` and translate the new keys in
+all four languages. `LocalizationGuardTests` fails on a missing one, a lost placeholder
+or a missing plural form.
+
+**Kit strings use `String(localized:)` with no bundle.** It resolves against
+`Bundle.main`, which is the app. The CLI in `Contents/Helpers` and `localfox-run` have
+no catalog there, so their output stays English. Never use `Bundle.module`.
+
+**The root helper lives in `Contents/MacOS`, so its `Bundle.main` is the app.** Its own
+messages stay plain English and cross XPC as is. The app puts them on their own line
+inside a localized sentence. Replies on the CLI socket stay English too, apart from an
+error the UI also shows.
+
+**A plain `String` parameter is not extracted.** Make it `LocalizedStringKey`, or wrap
+the literal. Never build a sentence from fragments, and never use a localized string as
+an identifier. Pass ports as `String(port)`, or a locale groups the digits.
+
+**Address and terms:** Czech vy, German du, Spanish tú, French vous. Buttons are
+infinitives. Reuse the wording already in the catalog and keep Portfox's the same.
+Check a layout with `--snapshot out.png --demo -AppleLanguages "(de)"`.
 
 ## Telemetry
 

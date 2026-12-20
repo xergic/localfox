@@ -13,7 +13,10 @@ enum Keychain {
 
     struct AccessError: LocalizedError {
         var errorDescription: String? {
-            "Localfox could not access the tunnel token in your Keychain. Unlock the keychain and try again."
+            String(
+                localized: "Localfox could not access the tunnel token in your Keychain. Unlock the keychain and try again.",
+                comment: "Error when reading or saving a tunnel token in Keychain fails"
+            )
         }
     }
 

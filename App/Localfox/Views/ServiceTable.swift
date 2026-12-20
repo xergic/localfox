@@ -7,11 +7,11 @@ struct TableSort: Equatable {
 
         var title: String {
             switch self {
-            case .service: "Service"
-            case .domain: "Domain"
-            case .port: "Port"
-            case .state: "State"
-            case .response: "Response"
+            case .service: String(localized: "Service", comment: "Dashboard table column header")
+            case .domain: String(localized: "Domain", comment: "Dashboard table column header")
+            case .port: String(localized: "Port", comment: "Dashboard table column header")
+            case .state: String(localized: "State", comment: "Dashboard table column header")
+            case .response: String(localized: "Response", comment: "Dashboard table column header")
             }
         }
 

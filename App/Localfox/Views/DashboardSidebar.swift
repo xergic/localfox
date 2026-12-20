@@ -24,7 +24,7 @@ struct DashboardSidebar: View {
                     heading("Library")
                     ForEach(library, id: \.scope) { item in
                         SidebarRow(
-                            title: item.title,
+                            title: item.scope.title(in: state),
                             count: item.scope == .setup ? nil : count(item.scope, in: listings),
                             isSelected: state.dashboardScope == item.scope
                         ) {
@@ -129,11 +129,11 @@ struct DashboardSidebar: View {
 
     private var library: [LibraryItem] {
         [
-            LibraryItem(scope: .all, title: "All Services", symbol: "list.bullet", tint: Theme.accentText),
-            LibraryItem(scope: .running, title: "Running", symbol: "play.fill", tint: Theme.accentText),
-            LibraryItem(scope: .attention, title: "Needs Attention", symbol: "exclamationmark.triangle", tint: Theme.warning),
-            LibraryItem(scope: .shared, title: "Shared", symbol: "link", tint: Theme.accentText),
-            LibraryItem(scope: .setup, title: "Local HTTPS", symbol: "lock", tint: state.needsSetup ? Theme.warning : Theme.accentText),
+            LibraryItem(scope: .all, symbol: "list.bullet", tint: Theme.accentText),
+            LibraryItem(scope: .running, symbol: "play.fill", tint: Theme.accentText),
+            LibraryItem(scope: .attention, symbol: "exclamationmark.triangle", tint: Theme.warning),
+            LibraryItem(scope: .shared, symbol: "link", tint: Theme.accentText),
+            LibraryItem(scope: .setup, symbol: "lock", tint: state.needsSetup ? Theme.warning : Theme.accentText),
         ]
     }
 
@@ -141,7 +141,7 @@ struct DashboardSidebar: View {
         listings.count { state.includes($0, in: scope) }
     }
 
-    private func heading(_ title: String) -> some View {
+    private func heading(_ title: LocalizedStringKey) -> some View {
         Text(title)
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(Theme.secondaryText)
@@ -176,7 +176,6 @@ struct DashboardSidebar: View {
 
 private struct LibraryItem {
     let scope: DashboardScope
-    let title: String
     let symbol: String
     let tint: Color
 }

@@ -129,7 +129,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         return await state.execute(request)
                     }
                 } catch {
-                    state.report("Could not start the Localfox CLI. \(error.localizedDescription)")
+                    state.report(String(
+                        localized: "Could not start the Localfox CLI. \(error.localizedDescription)",
+                        comment: "Error shown when starting the local CLI socket fails"
+                    ))
                 }
                 isReady = true
                 state.notifier.activate()

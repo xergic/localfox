@@ -251,7 +251,12 @@ actor TunnelRuntime {
     private func exitReason(_ id: UUID, generation: Int) -> TunnelStatus? {
         guard let record = current(id, generation) else { return nil }
         if !ProcessSpawner.isAlive(record.process.processGroup) {
-            return .failed("The tunnel closed. \(String(record.log.text.suffix(500)))")
+            return .failed(
+                String(
+                    localized: "The tunnel closed.",
+                    comment: "Error when a live public tunnel exits unexpectedly; raw log tail follows"
+                ) + " \(String(record.log.text.suffix(500)))"
+            )
         }
         // The invariant this feature rests on: a public URL must never outlive
         // the port behind it.

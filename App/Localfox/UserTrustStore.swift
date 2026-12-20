@@ -69,25 +69,33 @@ enum UserTrustStoreError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noRoot:
-            "The helper has no Localfox certificate yet. Start the proxy, then try again."
+            String(
+                localized: "The helper has no Localfox certificate yet. Start the proxy, then try again.",
+                comment: "Error when trying to trust the root CA before Caddy has generated one"
+            )
         case .expiredRoot:
-            "The proxy still has an expired authority. Retry Repair Certificate to generate a new one."
+            String(
+                localized: "The proxy still has an expired authority. Retry Repair Certificate to generate a new one.",
+                comment: "Error when the exported root CA is still expired after regeneration"
+            )
         case let .add(status):
-            "macOS could not add the Localfox certificate to your login keychain (\(Self.describe(status))). "
-                + "Unlock the keychain, then try again."
+            // swiftlint:disable:next line_length
+            String(localized: "macOS could not add the Localfox certificate to your login keychain (\(Self.describe(status))). Unlock the keychain, then try again.", comment: "Error when SecItemAdd fails for the root CA; placeholder is macOS error message")
         case let .trust(status):
-            "macOS could not change trust for the Localfox certificate (\(Self.describe(status))). "
-                + "Enter your password when macOS asks, then try again."
+            // swiftlint:disable:next line_length
+            String(localized: "macOS could not change trust for the Localfox certificate (\(Self.describe(status))). Enter your password when macOS asks, then try again.", comment: "Error when SecTrustSettingsSetTrustSettings fails; placeholder is macOS error message")
         case let .delete(status, fingerprint):
             // Localfox 1.0.0 and 1.0.1 put the root in the System keychain, which
             // only root can change.
-            "macOS could not delete the Localfox certificate (\(Self.describe(status))). "
-                + "If it is in the System keychain, run: sudo security delete-certificate -Z "
-                + "\(fingerprint) /Library/Keychains/System.keychain"
+            // swiftlint:disable:next line_length
+            String(localized: "macOS could not delete the Localfox certificate (\(Self.describe(status))). If it is in the System keychain, run: sudo security delete-certificate -Z \(fingerprint) /Library/Keychains/System.keychain", comment: "Error when deleting the root CA from Keychain fails; placeholders are macOS error message and SHA-256 fingerprint")
         }
     }
 
     private static func describe(_ status: OSStatus) -> String {
-        (SecCopyErrorMessageString(status, nil) as String?) ?? "status \(status)"
+        (SecCopyErrorMessageString(status, nil) as String?) ?? String(
+            localized: "status \(String(status))",
+            comment: "Fallback OSStatus code label when macOS has no error message string"
+        )
     }
 }

@@ -11,6 +11,33 @@ enum DashboardScope: Hashable {
     case setup
     case project(UUID)
     case worktree(String)
+
+    @MainActor
+    func title(in state: AppState) -> String {
+        switch self {
+        case .all: String(localized: "All Services", comment: "Sidebar filter showing all services")
+        case .running:
+            String(
+                localized: "scope.running",
+                defaultValue: "Running",
+                comment: "Dashboard sidebar filter and title for running services"
+            )
+        case .attention: String(localized: "Needs Attention", comment: "Sidebar filter showing services with errors")
+        case .shared:
+            String(
+                localized: "scope.shared",
+                defaultValue: "Shared",
+                comment: "Dashboard sidebar filter and title for publicly shared services"
+            )
+        case .setup: String(localized: "Local HTTPS", comment: "Sidebar item opening local HTTPS setup")
+        case let .project(id):
+            state.projects.first { $0.id == id }?.name
+                ?? String(localized: "Project", comment: "Fallback dashboard title when a selected project is missing")
+        case let .worktree(id):
+            state.worktrees.checkouts.values.joined().first { $0.id == id }?.label
+                ?? String(localized: "Worktree", comment: "Fallback dashboard title when a selected git worktree is missing")
+        }
+    }
 }
 
 /// A sheet only the dashboard can host: one presented from the popover closes
@@ -81,12 +108,18 @@ extension AppState {
 
     var setupReason: String {
         switch helper {
-        case .notRegistered: "Install the Localfox helper to enable local HTTPS."
-        case .requiresApproval: "Approve the Localfox helper in System Settings to enable local HTTPS."
-        case .enabledButUnreachable: "The Localfox helper is not responding."
-        case .versionMismatch: "The installed helper needs an update."
-        case .ready(_, false): "The local HTTPS proxy is stopped."
-        case .ready: "Local HTTPS needs a trusted certificate."
+        case .notRegistered:
+            String(localized: "Install the Localfox helper to enable local HTTPS.")
+        case .requiresApproval:
+            String(localized: "Approve the Localfox helper in System Settings to enable local HTTPS.")
+        case .enabledButUnreachable:
+            String(localized: "The Localfox helper is not responding.")
+        case .versionMismatch:
+            String(localized: "The installed helper needs an update.")
+        case .ready(_, false):
+            String(localized: "The local HTTPS proxy is stopped.")
+        case .ready:
+            String(localized: "Local HTTPS needs a trusted certificate.")
         }
     }
 }

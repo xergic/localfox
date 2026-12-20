@@ -70,11 +70,11 @@ public enum HelperIdentity {
         public var message: String {
             switch self {
             case let .notInApplications(path):
-                "Localfox is running from \(path). macOS only registers a privileged "
-                    + "helper for an app in /Applications. Move Localfox there, then reopen it."
+                // swiftlint:disable:next line_length
+                String(localized: "Localfox is running from \(path). macOS only registers a privileged helper for an app in /Applications. Move Localfox there, then reopen it.", comment: "Warning when running Localfox outside /Applications")
             case .noTeamIdentifier:
-                "This build is ad hoc signed and carries no Team ID, so its helper would "
-                    + "refuse every connection. Sign it with a development or Developer ID identity."
+                // swiftlint:disable:next line_length
+                String(localized: "This build is ad hoc signed and carries no Team ID, so its helper would refuse every connection. Sign it with a development or Developer ID identity.", comment: "Warning for unsigned or ad hoc signed developer builds")
             }
         }
     }

@@ -152,15 +152,21 @@ extension AppState {
     private func ask(about server: ExistingServer, for service: Service) -> Choice {
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = "Already running on :\(server.port)"
-        alert.informativeText = """
-            \(server.executableName) (pid \(server.pid)) is serving \(service.name)'s folder. \
-            Route \(service.domain.value) to it, or start another copy on a different port. \
-            Localfox never stops a server it did not start.
-            """
-        alert.addButton(withTitle: "Route It")
-        alert.addButton(withTitle: "Start Another Copy")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = String(
+            localized: "Already running on :\(String(server.port))",
+            comment: "Alert title when starting a service whose folder already has a running server"
+        )
+        // swiftlint:disable:next line_length
+        alert.informativeText = String(localized: "\(server.executableName) (pid \(String(server.pid))) is serving \(service.name)'s folder. Route \(service.domain.value) to it, or start another copy on a different port. Localfox never stops a server it did not start.", comment: "Alert body asking whether to adopt an already-running server or start another copy")
+        alert.addButton(withTitle: String(
+            localized: "Route It",
+            comment: "Alert button to route the domain to an already-running server"
+        ))
+        alert.addButton(withTitle: String(
+            localized: "Start Another Copy",
+            comment: "Alert button to start a new server instead of adopting the existing one"
+        ))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         switch alert.runModal() {
         case .alertFirstButtonReturn: return .route
         case .alertSecondButtonReturn: return .startAnother

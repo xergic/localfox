@@ -67,7 +67,10 @@ actor ServiceRuntime {
         guard let directory = service.directory else {
             onStatus(service.id, .failed(.init(
                 reason: .spawnFailed(errno: ENOENT),
-                output: "This service has no directory to run in."
+                output: String(
+                    localized: "This service has no directory to run in.",
+                    comment: "Error when starting a command service with no working directory"
+                )
             )))
             return
         }

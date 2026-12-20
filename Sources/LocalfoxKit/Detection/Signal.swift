@@ -84,13 +84,27 @@ public extension Signal {
     /// A config file whose name starts with `prefix`, so `vite.config` matches
     /// `.ts`, `.js` and `.mjs` variants.
     static func configFile(_ prefix: String, _ weight: Int, group: String? = nil) -> Signal {
-        Signal("\(prefix).* exists", weight: weight, group: group) { ctx in
+        Signal(
+            String(
+                localized: "\(prefix).* exists",
+                comment: "Detection evidence shown in Add Project when a config file matching the prefix is found"
+            ),
+            weight: weight,
+            group: group
+        ) { ctx in
             ctx.project?.hasFile(prefix: prefix) ?? false
         }
     }
 
     static func dependency(_ name: String, _ weight: Int, group: String? = nil) -> Signal {
-        Signal("manifest depends on \(name)", weight: weight, group: group) { ctx in
+        Signal(
+            String(
+                localized: "manifest depends on \(name)",
+                comment: "Detection evidence shown in Add Project when a manifest declares the named dependency"
+            ),
+            weight: weight,
+            group: group
+        ) { ctx in
             ctx.project?.hasDependency(name) ?? false
         }
     }

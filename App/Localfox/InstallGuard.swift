@@ -34,11 +34,20 @@ final class InstallGuard: NSObject, SPUUpdaterDelegate {
         let running = state?.runningCount ?? 0
         guard running > 0 else { return false }
         let alert = NSAlert()
-        alert.messageText = "Installing stops \(running) running service\(running == 1 ? "" : "s")."
-        alert.informativeText = "Localfox stops every service it started when it quits to install the update. "
-            + "Choose Later to install it once you have stopped them."
-        alert.addButton(withTitle: "Install Now")
-        alert.addButton(withTitle: "Later")
+        alert.messageText = String(
+            localized: "Installing stops \(running) running services.",
+            comment: "Alert title before installing an app update while dev services are running"
+        )
+        // swiftlint:disable:next line_length
+        alert.informativeText = String(localized: "Localfox stops every service it started when it quits to install the update. Choose Later to install it once you have stopped them.", comment: "Alert body explaining that installing an update stops running services")
+        alert.addButton(withTitle: String(
+            localized: "Install Now",
+            comment: "Alert button to quit and install an update immediately"
+        ))
+        alert.addButton(withTitle: String(
+            localized: "Later",
+            comment: "Alert button to postpone an update until running services stop"
+        ))
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn {
             installHandler()

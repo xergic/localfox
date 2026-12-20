@@ -104,11 +104,33 @@ struct SetupCard: View {
 
     private var helperText: String {
         switch state.helper {
-        case .notRegistered: "Not installed"
-        case .requiresApproval: "Waiting for approval"
-        case .enabledButUnreachable: "Not responding"
-        case let .versionMismatch(expected, found): "Version \(found), expected \(expected)"
-        case let .ready(version, running): "Ready \(version)\(running ? ", proxy up" : "")"
+        case .notRegistered:
+            String(
+                localized: "setup.helper.notInstalled",
+                defaultValue: "Not installed",
+                comment: "Helper status in Local HTTPS setup card when the helper daemon is not registered"
+            )
+        case .requiresApproval:
+            String(localized: "Waiting for approval", comment: "Helper status awaiting Login Items approval")
+        case .enabledButUnreachable:
+            String(localized: "Not responding", comment: "Helper status when registered but unreachable")
+        case let .versionMismatch(expected, found):
+            String(
+                localized: "Version \(found), expected \(expected)",
+                comment: "Helper status when installed helper build version does not match the app"
+            )
+        case let .ready(version, running):
+            if running {
+                String(
+                    localized: "Ready \(version), proxy up",
+                    comment: "Helper status when ready and the local HTTPS proxy is running"
+                )
+            } else {
+                String(
+                    localized: "Ready \(version)",
+                    comment: "Helper status when ready and the local HTTPS proxy is stopped"
+                )
+            }
         }
     }
 
@@ -118,12 +140,22 @@ struct SetupCard: View {
 
     private var trustText: String {
         switch state.trust {
-        case .notGenerated: "Not created yet"
-        case .notInstalled: "Not installed"
-        case .installedNotTrusted: "Installed but not trusted"
-        case .stale: "An older certificate is installed"
-        case .expired: "Expired"
-        case .trusted: "Trusted"
+        case .notGenerated:
+            String(localized: "Not created yet", comment: "Certificate status before Caddy generates the root CA")
+        case .notInstalled:
+            String(
+                localized: "setup.certificate.notInstalled",
+                defaultValue: "Not installed",
+                comment: "Certificate status in Local HTTPS setup card when the root CA is not in Keychain"
+            )
+        case .installedNotTrusted:
+            String(localized: "Installed but not trusted", comment: "Certificate status when in Keychain but not trusted")
+        case .stale:
+            String(localized: "An older certificate is installed", comment: "Certificate status when an older root CA is installed")
+        case .expired:
+            String(localized: "Expired", comment: "Certificate status when the root CA has expired")
+        case .trusted:
+            String(localized: "Trusted", comment: "Certificate status when the root CA is trusted")
         }
     }
 
@@ -135,19 +167,17 @@ struct SetupCard: View {
     /// than quietly serving on another port.
     private var explanation: String {
         if !state.helper.canServe {
-            return """
-            Localfox serves on ports 80 and 443, which macOS reserves for root. \
-            Its helper runs as a background service you approve once in System \
-            Settings under Login Items & Extensions.
-            """
+            // swiftlint:disable:next line_length
+            return String(localized: "Localfox serves on ports 80 and 443, which macOS reserves for root. Its helper runs as a background service you approve once in System Settings under Login Items & Extensions.", comment: "Explanation in Setup card when the privileged helper is not ready")
         }
         if !state.helper.isProxyRunning {
-            return "The helper is ready. Retry HTTPS setup to start the proxy on ports 80 and 443."
+            return String(
+                localized: "The helper is ready. Retry HTTPS setup to start the proxy on ports 80 and 443.",
+                comment: "Explanation in Setup card when the helper is ready but Caddy is not running"
+            )
         }
-        return """
-        Localfox issues certificates from its own local authority. Trusting it \
-        once is what makes https:// work without a browser warning.
-        """
+        // swiftlint:disable:next line_length
+        return String(localized: "Localfox issues certificates from its own local authority. Trusting it once is what makes https:// work without a browser warning.", comment: "Explanation in Setup card when the root CA is not yet trusted")
     }
 }
 

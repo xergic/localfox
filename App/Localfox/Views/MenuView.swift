@@ -202,7 +202,7 @@ struct MenuView: View {
         .padding(.bottom, 8)
     }
 
-    private func headerButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+    private func headerButton(_ symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         IconButton(
             symbol: symbol,
             help: help,
@@ -350,7 +350,7 @@ struct MenuView: View {
             $0.kind == .command && state.status(of: $0).canStop && !state.isAdopted($0)
         }
         return Menu {
-            Button("About Localfox  " + AppInfo.versionLabel) {
+            Button("About Localfox  \(AppInfo.versionLabel)") {
                 present(.about)
             }
             if targets.count > 1 {

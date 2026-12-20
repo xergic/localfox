@@ -41,7 +41,13 @@ public struct PackageManagerDetector: Sendable {
                 return PackageManagerResolution(packageManager: manager(for: lockfile), reason: lockfile)
             }
         }
-        return PackageManagerResolution(packageManager: .npm, reason: "default")
+        return PackageManagerResolution(
+            packageManager: .npm,
+            reason: String(
+                localized: "default",
+                comment: "Package manager detection reason shown in Add Project when no lockfile is found"
+            )
+        )
     }
 
     /// Independent repositories can use different managers under the same parent.

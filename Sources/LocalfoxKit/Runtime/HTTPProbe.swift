@@ -24,13 +24,25 @@ extension HTTPProbeError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notLoopback:
-            return "Localfox only inspects local services. Use a loopback URL such as http://localhost or http://127.0.0.1."
+            return String(
+                localized: "Localfox only inspects local services. Use a loopback URL such as http://localhost or http://127.0.0.1.",
+                comment: "Error when probing a non-loopback URL"
+            )
         case .notHTTP:
-            return "The URL scheme must be http or https."
+            return String(
+                localized: "The URL scheme must be http or https.",
+                comment: "Error when probing a URL whose scheme is not http or https"
+            )
         case .timedOut:
-            return "The request timed out. The service may be slow to respond or not accepting connections on this port."
+            return String(
+                localized: "The request timed out. The service may be slow to respond or not accepting connections on this port.",
+                comment: "Error when an HTTP probe times out"
+            )
         case .transport(let message):
-            return "The request failed: \(message)"
+            return String(
+                localized: "The request failed: \(message)",
+                comment: "Error when an HTTP probe fails with a transport error"
+            )
         }
     }
 }
@@ -66,7 +78,10 @@ public struct HTTPProbe: Sendable {
 
             let (byteStream, response) = try await session.bytes(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
-                throw HTTPProbeError.transport("The server did not return an HTTP response.")
+                throw HTTPProbeError.transport(String(
+                    localized: "The server did not return an HTTP response.",
+                    comment: "Error when an HTTP probe receives a non-HTTP response"
+                ))
             }
 
             let body = try await Self.read(byteStream, upTo: Self.maxBodyBytes)

@@ -68,6 +68,9 @@ snapshot: app ## Render the popover, dashboard and preferences to snapshots/
 	@$(DERIVED)/Build/Products/$(CONFIG)/Localfox.app/Contents/MacOS/Localfox --snapshot-dashboard snapshots/dashboard-light.png --light
 	@$(DERIVED)/Build/Products/$(CONFIG)/Localfox.app/Contents/MacOS/Localfox --snapshot-prefs snapshots/preferences-light.png --light
 
+strings: gen ## Sync the string catalog with the source
+	@Tools/sync-strings.sh
+
 archive: ## Build a Release app and DMG into dist/ (DEVELOPMENT_TEAM=... to sign)
 	@Tools/archive.sh $(VERSION)
 
@@ -77,4 +80,4 @@ lint: ## Run SwiftLint
 clean: ## Remove build artefacts
 	rm -rf .build $(DERIVED) $(PROJECT) snapshots dist
 
-.PHONY: help gen build test detect env caddy cloudflared app run reinstall-helper snapshot archive lint clean
+.PHONY: help gen build test detect env caddy cloudflared app run reinstall-helper snapshot strings archive lint clean

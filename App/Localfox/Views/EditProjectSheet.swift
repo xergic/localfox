@@ -125,11 +125,31 @@ struct EditProjectSheet: View {
             let hostname = namedHostname.trimmingCharacters(in: .whitespacesAndNewlines)
             let token = namedToken.trimmingCharacters(in: .whitespacesAndNewlines)
             if hostname.isEmpty {
-                if !token.isEmpty, token != EditProjectSheet.tokenPlaceholder { return "Enter the hostname for this token" }
+                if !token.isEmpty, token != EditProjectSheet.tokenPlaceholder {
+                    return String(
+                        localized: "Enter the hostname for this token",
+                        comment: "Inline validation error when a tunnel token is provided without a hostname"
+                    )
+                }
             } else {
-                guard TunnelTargets.url(from: hostname) != nil else { return "Enter a public HTTPS hostname" }
-                guard Service.routablePort(from: port) != nil else { return "Enter a fixed port for this tunnel" }
-                guard !token.isEmpty else { return "Enter the tunnel token" }
+                guard TunnelTargets.url(from: hostname) != nil else {
+                    return String(
+                        localized: "Enter a public HTTPS hostname",
+                        comment: "Inline validation error when a Cloudflare tunnel hostname is invalid"
+                    )
+                }
+                guard Service.routablePort(from: port) != nil else {
+                    return String(
+                        localized: "Enter a fixed port for this tunnel",
+                        comment: "Inline validation error when a named tunnel has no fixed port"
+                    )
+                }
+                guard !token.isEmpty else {
+                    return String(
+                        localized: "Enter the tunnel token",
+                        comment: "Inline validation error when a Cloudflare hostname is provided without a token"
+                    )
+                }
             }
             return nil
         }
@@ -266,7 +286,7 @@ struct EditProjectSheet: View {
                 LabelledField(label: "Name", text: $projectName)
                     .onChange(of: projectName) { old, new in suggestDomains(from: old, to: new) }
                 CardDivider()
-                LabeledRow(label: "Directory", value: project.displayPath ?? "None")
+                LabeledRow(label: "Directory", value: project.displayPath ?? String(localized: "None"))
             }
         }
     }
@@ -346,10 +366,18 @@ struct EditProjectSheet: View {
     private func clash(for row: EditableService) -> String? {
         guard let domain = LocalDomain(row.domain) else { return nil }
         if let existing = state.domainOwner(of: domain, excluding: editedIDs) {
-            return "Already used by \(existing.name)"
+            return String(
+                localized: "Already used by \(existing.name)",
+                comment: "Inline validation error when a .localhost domain is already used by another service"
+            )
         }
         let duplicates = rows.filter { $0.domain.lowercased() == row.domain.lowercased() }
-        return duplicates.count > 1 ? "Used twice in this project" : nil
+        return duplicates.count > 1
+            ? String(
+                localized: "Used twice in this project",
+                comment: "Inline validation error when two services in the same project share a domain"
+            )
+            : nil
     }
 
     // MARK: - Saving
@@ -412,7 +440,10 @@ struct EditProjectSheet: View {
 
     private var restartMessage: String {
         let names = pendingRestarts.map(\.name).joined(separator: ", ")
-        return "Restart \(names) to use the updated domain or port."
+        return String(
+            localized: "Restart \(names) to use the updated domain or port.",
+            comment: "Alert body asking whether to restart running services after editing their domain or port"
+        )
     }
 
     /// Scanned on click rather than on redraw, because this sheet redraws on
@@ -518,34 +549,36 @@ private struct ServiceEditor: View {
         }
         LabelledField(label: "Identity file", text: $row.ssh.keyPath, monospaced: true)
         LabelledField(label: "Public address", text: $row.ssh.publicURL, monospaced: true)
-        Text("""
-        The remote sshd needs `GatewayPorts yes`, or the forward only listens on \
-        the server's own loopback. Leave the address blank for \
-        http://host:remote-port, and fill it in if you terminate TLS there.
-        """)
-        .font(.system(size: 10))
-        .foregroundStyle(Theme.tertiaryText)
-        .fixedSize(horizontal: false, vertical: true)
+        // swiftlint:disable:next line_length
+        Text("The remote sshd needs `GatewayPorts yes`, or the forward only listens on the server's own loopback. Leave the address blank for http://host:remote-port, and fill it in if you terminate TLS there.")
+            .font(.system(size: 10))
+            .foregroundStyle(Theme.tertiaryText)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Says nothing until the row is a half-filled target, because a blank block
     /// is the normal state for most services.
     private var sshError: String? {
         guard row.ssh.isTouched, row.ssh.target == nil else { return nil }
-        return "Enter the host, user, valid ports and an HTTP or HTTPS public address"
+        return String(
+            localized: "Enter the host, user, valid ports and an HTTP or HTTPS public address",
+            comment: "Inline validation error when SSH tunnel settings are incomplete or invalid"
+        )
     }
 
     private var hint: String {
-        return """
-        Create the tunnel in Cloudflare Zero Trust, point its public hostname \
-        at http://localhost:<port>, then paste the tunnel token here. Leave \
-        the hostname blank to remove it.
-        """
+        // swiftlint:disable:next line_length
+        String(localized: "Create the tunnel in Cloudflare Zero Trust, point its public hostname at http://localhost:<port>, then paste the tunnel token here. Leave the hostname blank to remove it.", comment: "Help text under Cloudflare named tunnel fields in Edit Project")
     }
 
     private var fieldError: String? {
         if let clash { return clash }
         guard !row.domain.isEmpty else { return nil }
-        return LocalDomain(row.domain) == nil ? "Must be a valid .localhost name" : nil
+        return LocalDomain(row.domain) == nil
+            ? String(
+                localized: "Must be a valid .localhost name",
+                comment: "Inline validation error when a domain is not a valid .localhost hostname"
+            )
+            : nil
     }
 }

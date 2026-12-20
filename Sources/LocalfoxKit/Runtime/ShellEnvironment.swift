@@ -31,18 +31,18 @@ public enum ShellEnvironmentError: Error, Equatable, Sendable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case let .spawnFailed(code):
-            "Could not start your login shell to read its environment (errno \(code))."
+            String(
+                localized: "Could not start your login shell to read its environment (errno \(String(code))).",
+                comment: "Error when spawning the user's login shell fails; placeholder is POSIX errno"
+            )
         case let .timedOut(seconds):
-            """
-            Your login shell did not respond within \(seconds) seconds. A shell \
-            startup file is probably waiting for input. Localfox is using a \
-            built-in PATH instead.
-            """
+            // swiftlint:disable:next line_length
+            String(localized: "Your login shell did not respond within \(seconds) seconds. A shell startup file is probably waiting for input. Localfox is using a built-in PATH instead.", comment: "Error when probing the user's login shell times out")
         case .noSentinel:
-            """
-            Your login shell started but did not report its environment. Localfox \
-            is using a built-in PATH instead.
-            """
+            String(
+                localized: "Your login shell started but did not report its environment. Localfox is using a built-in PATH instead.",
+                comment: "Error when the login shell exits without reporting its environment"
+            )
         }
     }
 }

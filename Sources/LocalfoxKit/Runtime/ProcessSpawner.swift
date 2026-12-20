@@ -47,9 +47,15 @@ public enum SpawnError: Error, Equatable, Sendable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case let .pipeFailed(code):
-            "Could not create a pipe for the process output (errno \(code))."
+            String(
+                localized: "Could not create a pipe for the process output (errno \(String(code))).",
+                comment: "Error when creating stdout/stderr pipes fails; placeholder is the POSIX errno number"
+            )
         case let .spawnFailed(code, executable):
-            "Could not start \(executable) (errno \(code): \(String(cString: strerror(code))))."
+            String(
+                localized: "Could not start \(executable) (errno \(String(code)): \(String(cString: strerror(code)))).",
+                comment: "Error when spawning a process fails; placeholders are executable path, POSIX errno, and system error message"
+            )
         }
     }
 }

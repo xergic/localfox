@@ -137,10 +137,8 @@ final class TunnelTargets {
         let remaining = removed.filter { !removeStoredTarget(for: $0) }
         guard !remaining.isEmpty else { return nil }
         let accounts = remaining.map(\.uuidString).joined(separator: ", ")
-        return """
-        Localfox removed the service configuration. To finish removing its tunnel credentials, unlock your keychain and \
-        use Keychain Access to delete the net.kandera.Localfox.tunnel entries for these accounts: \(accounts).
-        """
+        // swiftlint:disable:next line_length
+        return String(localized: "Localfox removed the service configuration. To finish removing its tunnel credentials, unlock your keychain and use Keychain Access to delete the net.kandera.Localfox.tunnel entries for these accounts: \(accounts).", comment: "Warning after removing a service when its Keychain tunnel tokens could not be deleted automatically")
     }
 
     /// A removed service cannot be retried in the editor. Drop its preferences after the project

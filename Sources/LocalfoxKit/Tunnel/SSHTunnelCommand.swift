@@ -105,25 +105,25 @@ public enum SSHTunnelCommand {
             "No route to host"
         ]
         guard let match = TunnelLog.firstLine(in: text, matching: signals) else { return nil }
-        return hint(for: match.signal).map { "\(match.line) \($0)" } ?? match.line
+        return hint(for: match.signal).map { "\(match.line)\n\($0)" } ?? match.line
     }
 
     /// The sentence that turns an ssh error into something to do next.
     private static func hint(for signal: String) -> String? {
         switch signal {
         case "Host key verification failed":
-            """
-            Localfox runs ssh in batch mode, so it will not accept a new host \
-            key for you. Connect to this host once from Terminal, then share \
-            again.
-            """
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox runs ssh in batch mode, so it will not accept a new host key for you. Connect to this host once from Terminal, then share again.", comment: "Hint appended to an SSH host key verification failure")
         case "remote port forwarding failed":
-            """
-            Another process on the VPS already holds that port, or sshd refused \
-            the bind.
-            """
+            String(
+                localized: "Another process on the VPS already holds that port, or sshd refused the bind.",
+                comment: "Hint appended when SSH remote port forwarding fails"
+            )
         case "Permission denied":
-            "Check the user and the key, and that the key is loaded in your agent."
+            String(
+                localized: "Check the user and the key, and that the key is loaded in your agent.",
+                comment: "Hint appended when SSH authentication fails"
+            )
         default:
             nil
         }

@@ -7,7 +7,10 @@ struct AgentPreferences: View {
     @State private var states: [Item: AgentSetup.State] = [:]
     @State private var pending: Item?
     @State private var busy = false
-    @State private var message = "Restart the client after changing its configuration."
+    @State private var message = String(
+        localized: "Restart the client after changing its configuration.",
+        comment: "Default footer note in Agent integrations preferences"
+    )
     @State private var failed = false
 
     var body: some View {
@@ -15,11 +18,11 @@ struct AgentPreferences: View {
             PreferencesSection(title: "Command line and skills") {
                 row(.cli, "localfox", "terminal")
                 PreferenceDivider()
-                row(.agentsSkill, "Codex skill", "book.closed")
+                row(.agentsSkill, String(localized: "Codex skill", comment: "Agent integration row title"), "book.closed")
                 PreferenceDivider()
-                row(.claudeSkill, "Claude Code skill", "book.closed")
+                row(.claudeSkill, String(localized: "Claude Code skill", comment: "Agent integration row title"), "book.closed")
                 PreferenceDivider()
-                row(.cursorSkill, "Cursor skill", "book.closed")
+                row(.cursorSkill, String(localized: "Cursor skill", comment: "Agent integration row title"), "book.closed")
             }
             PreferencesSection(title: "Model Context Protocol") {
                 row(.codex, "Codex", "point.3.connected.trianglepath.dotted")
@@ -29,7 +32,9 @@ struct AgentPreferences: View {
                 row(.cursor, "Cursor", "point.3.connected.trianglepath.dotted")
             }
             HStack(spacing: 10) {
-                Text(busy ? "Checking integrations…" : message)
+                Text(busy
+                     ? String(localized: "Checking integrations…", comment: "Status message while inspecting CLI and MCP integrations")
+                     : message)
                     .font(.lfCaption)
                     .foregroundStyle(failed ? Color.red : Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -54,8 +59,8 @@ struct AgentPreferences: View {
             Button("Cancel", role: .cancel) {}
         } message: { item in
             if states[item] == .missing {
-                Text("Read-only includes recorded requests. Management also lets the client start, route and stop services. "
-                     + "This updates your user configuration at \(setup.location(item)).")
+                // swiftlint:disable:next line_length
+                Text("Read-only includes recorded requests. Management also lets the client start, route and stop services. This updates your user configuration at \(setup.location(item)).")
             } else {
                 Text(item.isServer ? "Remove the localfox server from \(setup.location(item))? Restart this client to disconnect."
                      : "Remove the link at \(setup.location(item))?")
@@ -89,18 +94,26 @@ struct AgentPreferences: View {
 
     private func label(_ state: AgentSetup.State, _ item: Item) -> String {
         switch state {
-        case .missing: item.isServer ? "Not connected" : setup.location(item)
-        case .linked: "Installed"
-        case .readOnly: "Read-only"
-        case .management: "Management"
-        case .conflict: "Already in use"
-        case .unavailable: "Unavailable"
+        case .missing:
+            if item.isServer {
+                String(localized: "Not connected", comment: "Status of an unconfigured MCP integration")
+            } else {
+                setup.location(item)
+            }
+        case .linked: String(localized: "Installed", comment: "Status of a linked CLI or agent skill")
+        case .readOnly: String(localized: "Read-only", comment: "Status of a read-only MCP integration")
+        case .management: String(localized: "Management", comment: "Status of a management-enabled MCP integration")
+        case .conflict: String(localized: "Already in use", comment: "Status when a conflicting CLI, skill, or MCP entry exists")
+        case .unavailable: String(localized: "Unavailable", comment: "Status when an agent integration cannot be inspected")
         }
     }
 
     private func detail(_ state: AgentSetup.State, _ item: Item) -> String {
         if case .unavailable(let reason) = state { return reason }
-        return "Another entry exists at \(setup.location(item)). Check it manually."
+        return String(
+            localized: "Another entry exists at \(setup.location(item)). Check it manually.",
+            comment: "Error detail when a conflicting CLI, skill, or MCP configuration exists"
+        )
     }
 
     private func perform(_ item: Item? = nil, manage: Bool = false, test: Bool = false) {
@@ -127,11 +140,20 @@ struct AgentPreferences: View {
             if let error = result.1 {
                 message = error
             } else if test {
-                message = "MCP connected and returned the expected tools."
+                message = String(
+                    localized: "MCP connected and returned the expected tools.",
+                    comment: "Success message after testing the MCP server"
+                )
             } else if item == .cli && expected == .missing {
-                message = "Add ~/.local/bin to your PATH if needed."
+                message = String(
+                    localized: "Add ~/.local/bin to your PATH if needed.",
+                    comment: "Hint shown after installing the localfox CLI symlink"
+                )
             } else {
-                message = "Restart the client after changing its configuration."
+                message = String(
+                    localized: "Restart the client after changing its configuration.",
+                    comment: "Default footer note in Agent integrations preferences"
+                )
             }
         }
     }

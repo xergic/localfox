@@ -12,11 +12,11 @@ enum PreferencesCategory: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: "General"
-        case .appearance: "Appearance"
-        case .proxy: "Proxy"
-        case .sharing: "Sharing"
-        case .agents: "Agents"
+        case .general: String(localized: "General", comment: "Preferences tab title")
+        case .appearance: String(localized: "Appearance", comment: "Preferences tab title")
+        case .proxy: String(localized: "Proxy", comment: "Preferences tab title")
+        case .sharing: String(localized: "Sharing", comment: "Preferences tab title")
+        case .agents: String(localized: "Agents", comment: "Preferences tab title")
         }
     }
 

@@ -142,29 +142,22 @@ struct DashboardContent: View {
         return state.sorted(shown, by: sort)
     }
 
-    private var title: String {
-        switch state.dashboardScope {
-        case .all: "All Services"
-        case .running: "Running"
-        case .attention: "Needs Attention"
-        case .shared: "Shared"
-        case .setup: "Local HTTPS"
-        case let .project(id): state.projects.first { $0.id == id }?.name ?? "Project"
-        case let .worktree(id):
-            state.worktrees.checkouts.values.joined().first { $0.id == id }?.label ?? "Worktree"
-        }
-    }
-
     private func toolbar(count: Int, target: Service?) -> some View {
         let isSetup = state.dashboardScope == .setup
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(title)
+                Text(state.dashboardScope.title(in: state))
                     .font(.system(size: 15, weight: .semibold))
                     .lineLimit(1)
-                Text(isSetup ? "Helper and certificate" : "\(count) \(count == 1 ? "service" : "services")")
-                    .font(.lfCaption)
-                    .foregroundStyle(Theme.secondaryText)
+                Group {
+                    if isSetup {
+                        Text("Helper and certificate")
+                    } else {
+                        Text("\(count) services")
+                    }
+                }
+                .font(.lfCaption)
+                .foregroundStyle(Theme.secondaryText)
             }
             Spacer(minLength: 8)
             IconButton(
@@ -277,7 +270,7 @@ struct DashboardContent: View {
                 Image(systemName: query.isEmpty ? "server.rack" : "magnifyingglass")
                     .font(.title)
                     .foregroundStyle(Theme.secondaryText)
-                Text(query.isEmpty ? emptyMessage : "No matching services")
+                Text(query.isEmpty ? emptyMessage : String(localized: "No matching services"))
                     .font(.headline)
                 if !query.isEmpty {
                     Button("Clear Search") { query = "" }
@@ -311,10 +304,10 @@ struct DashboardContent: View {
 
     private var emptyMessage: String {
         switch state.dashboardScope {
-        case .attention: "No services need attention"
-        case .running: "No services are running"
-        case .shared: "No services are shared"
-        default: "No services in this view"
+        case .attention: String(localized: "No services need attention")
+        case .running: String(localized: "No services are running")
+        case .shared: String(localized: "No services are shared")
+        default: String(localized: "No services in this view")
         }
     }
 
@@ -430,7 +423,7 @@ private struct SidebarMaterial: NSViewRepresentable {
 
 /// A titled group of facts, one step up from the surface.
 struct DetailCard<Content: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     /// Only where the glyph carries meaning, such as a candidate's checkmark in
     /// Add Project. A decorative one beside every title was dropped.
     var symbol: String?
@@ -485,7 +478,7 @@ struct DetailCard<Content: View>: View {
 /// One fact in a `DetailCard`. Monospace by default, since most values are
 /// commands, paths, domains and pids; prose passes `.lfDetail`.
 struct LabeledRow: View {
-    let label: String
+    let label: LocalizedStringKey
     let value: String
     var valueFont: Font = .lfSubtitle
     var tint: Color = Theme.primaryText

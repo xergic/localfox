@@ -5,7 +5,7 @@ import SwiftUI
 struct IconButton: View {
     let symbol: String
     var tint: Color = Theme.secondaryText
-    var help: String = ""
+    let help: LocalizedStringKey
     var symbolSize: CGFloat = 11
     var frameSize: CGFloat = 20
     /// A hover fill behind the glyph, for a button that stands alone in a header.
@@ -37,7 +37,7 @@ struct IconButton: View {
         .buttonStyle(AppControlStyle())
         .onHover { isHovering = $0 }
         .help(help)
-        .accessibilityLabel(help.isEmpty ? symbol : help)
+        .accessibilityLabel(help)
     }
 }
 
@@ -103,7 +103,7 @@ struct TintedBadge: View {
 
 /// Primary and secondary button chrome.
 struct ActionButton: View {
-    let title: String
+    let title: LocalizedStringKey
     var symbol: String?
     var isPrimary = false
     var tint: Color = Theme.primaryText
@@ -168,8 +168,8 @@ struct ErrorBanner: View {
 /// The three-part empty state used on every surface.
 struct EmptyStateView: View {
     let symbol: String
-    let message: String
-    var hint: String?
+    let message: LocalizedStringKey
+    var hint: LocalizedStringKey?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -213,7 +213,7 @@ struct PathList: View {
 
 /// A labelled text field with an inline error, shared by the add and edit sheets.
 struct LabelledField: View {
-    let label: String
+    let label: LocalizedStringKey
     @Binding var text: String
     var monospaced = false
     /// Draws the value as dots. A tunnel token has no business being on screen.
@@ -271,13 +271,13 @@ struct LabelledField: View {
 /// A native menu at the pointer. SwiftUI's `Menu` draws a prohibition glyph under
 /// `ImageRenderer`, which would break the snapshot review of any bar that hosts one.
 @MainActor
-func popUpMenu(_ items: [(title: String, action: () -> Void)]) {
+func popUpMenu(_ items: [(title: LocalizedStringResource, action: () -> Void)]) {
     let menu = NSMenu()
     var targets: [MenuActionTarget] = []
     for item in items {
         let target = MenuActionTarget(item.action)
         targets.append(target)
-        let menuItem = NSMenuItem(title: item.title, action: #selector(MenuActionTarget.fire), keyEquivalent: "")
+        let menuItem = NSMenuItem(title: String(localized: item.title), action: #selector(MenuActionTarget.fire), keyEquivalent: "")
         menuItem.target = target
         menuItem.representedObject = target
         menu.addItem(menuItem)

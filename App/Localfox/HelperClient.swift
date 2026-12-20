@@ -45,9 +45,8 @@ final class HelperClient {
             await reinstall()
             return
         } catch {
-            failureMessage =
-                "Localfox could not register its helper. Move Localfox to Applications, then try again. "
-                    + error.localizedDescription
+            // swiftlint:disable:next line_length
+            failureMessage = String(localized: "Localfox could not register its helper. Move Localfox to Applications, then try again. \(error.localizedDescription)", comment: "Error when SMAppService.register fails; placeholder is the system error")
             assignError(failureMessage)
         }
         await refresh()
@@ -66,9 +65,8 @@ final class HelperClient {
             try await service.unregister()
             assignError(nil)
         } catch {
-            failureMessage =
-                "Localfox could not remove its helper. Quit and reopen Localfox, then try again. "
-                    + error.localizedDescription
+            // swiftlint:disable:next line_length
+            failureMessage = String(localized: "Localfox could not remove its helper. Quit and reopen Localfox, then try again. \(error.localizedDescription)", comment: "Error when SMAppService.unregister fails; placeholder is the system error")
             assignError(failureMessage)
         }
         tearDownConnection()
@@ -97,8 +95,8 @@ final class HelperClient {
             try service.register()
             return nil
         } catch {
-            return "Localfox could not reinstall its helper. Open Login Items in System Settings, "
-                + "remove any pending Localfox approval, then try again. \(error.localizedDescription)"
+            // swiftlint:disable:next line_length
+            return String(localized: "Localfox could not reinstall its helper. Open Login Items in System Settings, remove any pending Localfox approval, then try again. \(error.localizedDescription)", comment: "Error when unregistering and re-registering the helper fails; placeholder is the system error")
         }
     }
 
@@ -134,7 +132,10 @@ final class HelperClient {
         @unknown default:
             tearDownConnection()
             assignState(.notRegistered)
-            assignError("macOS returned an unknown helper status. Update macOS, then reopen Localfox.")
+            assignError(String(
+                localized: "macOS returned an unknown helper status. Update macOS, then reopen Localfox.",
+                comment: "Error when SMAppService returns an unrecognized status value"
+            ))
         }
     }
 
@@ -175,7 +176,7 @@ final class HelperClient {
     }
 
     func ping() async throws -> (version: String, caddyRunning: Bool) {
-        try await call(operation: "check the helper") { proxy, reply in
+        try await call(operation: .checkHelper) { proxy, reply in
             proxy.ping { version, caddyRunning in
                 reply.resume(returning: (version, caddyRunning))
             }
@@ -188,7 +189,7 @@ final class HelperClient {
     /// which leaves the version mismatch and Reinstall Helper as the way out.
     private func replaceOutdatedHelper() async -> (version: String, caddyRunning: Bool)? {
         do {
-            try await call(operation: "replace the outdated helper") { proxy, reply in
+            try await call(operation: .replaceOutdatedHelper) { proxy, reply in
                 proxy.retire { message in
                     reply.resumeHelperResult(message)
                 }
@@ -217,12 +218,13 @@ final class HelperClient {
         do {
             encodedRoutes = try JSONEncoder().encode(routes)
         } catch {
-            throw HelperClientError.request(
-                "Localfox could not prepare the proxy routes. Remove and re-add the affected service, then try again."
-            )
+            throw HelperClientError.request(String(
+                localized: "Localfox could not prepare the proxy routes. Remove and re-add the affected service, then try again.",
+                comment: "Error when encoding proxy routes before sending them to the helper fails"
+            ))
         }
 
-        try await call(operation: "update proxy routes") { proxy, reply in
+        try await call(operation: .updateProxyRoutes) { proxy, reply in
             proxy.setRoutes(encodedRoutes, recordsRequests: recordsRequests) { message in
                 reply.resumeHelperResult(message)
             }
@@ -233,7 +235,7 @@ final class HelperClient {
     }
 
     func setUpstream(routeID: String, port: Int) async throws {
-        try await call(operation: "update the service port") { proxy, reply in
+        try await call(operation: .updateServicePort) { proxy, reply in
             proxy.setUpstream(routeID: routeID, port: port) { message in
                 reply.resumeHelperResult(message)
             }
@@ -241,7 +243,7 @@ final class HelperClient {
     }
 
     func stopProxy() async throws {
-        try await call(operation: "stop the HTTPS proxy") { proxy, reply in
+        try await call(operation: .stopProxy) { proxy, reply in
             proxy.stopProxy { message in
                 reply.resumeHelperResult(message)
             }
@@ -249,16 +251,16 @@ final class HelperClient {
     }
 
     func regenerateRootCA(fingerprint: String) async throws {
-        try await call(operation: "replace the expired Localfox certificate") { proxy, reply in
+        try await call(operation: .replaceExpiredCertificate) { proxy, reply in
             proxy.regenerateRootCA(fingerprint) { reply.resumeHelperResult($0) }
         }
     }
 
     func exportRootCA() async throws -> Data? {
-        try await call(operation: "read the Localfox certificate") { proxy, reply in
+        try await call(operation: .readCertificate) { proxy, reply in
             proxy.exportRootCA { data, message in
                 if let message {
-                    reply.resume(throwing: HelperClientError.helper(operation: "read the Localfox certificate", message: message))
+                    reply.resume(throwing: HelperClientError.helper(operation: .readCertificate, message: message))
                 } else {
                     reply.resume(returning: data)
                 }
@@ -267,7 +269,7 @@ final class HelperClient {
     }
 
     func caddyLog(lines: Int) async throws -> String {
-        try await call(operation: "read the proxy log") { proxy, reply in
+        try await call(operation: .readProxyLog) { proxy, reply in
             proxy.caddyLog(lines: lines) { log in
                 reply.resume(returning: log)
             }
@@ -275,7 +277,7 @@ final class HelperClient {
     }
 
     func accessLog(host: String, lines: Int) async throws -> String {
-        try await call(operation: "read the request log") { proxy, reply in
+        try await call(operation: .readRequestLog) { proxy, reply in
             proxy.accessLog(host: host, lines: lines) { log in
                 reply.resume(returning: log)
             }
@@ -295,7 +297,7 @@ final class HelperClient {
     /// its own queue, and a main actor isolated closure called from there traps
     /// in `dispatch_assert_queue` and takes the app down with it.
     private func call<Value>(
-        operation: String,
+        operation: HelperOperation,
         invoke: @Sendable (LocalfoxHelperProtocol, OneShotContinuation<Value>) -> Void
     ) async throws -> Value {
         do {
@@ -354,10 +356,8 @@ final class HelperClient {
         connectionID = nil
         if service.status == .enabled {
             assignState(.enabledButUnreachable)
-            assignError(
-                "The privileged helper stopped responding. Reinstall the helper, then approve Localfox "
-                    + "in Login Items if macOS asks."
-            )
+            // swiftlint:disable:next line_length
+            assignError(String(localized: "The privileged helper stopped responding. Reinstall the helper, then approve Localfox in Login Items if macOS asks.", comment: "Error when the XPC connection to the helper is interrupted or invalidated"))
         }
     }
 
@@ -402,8 +402,8 @@ final class HelperClient {
     /// likely cause beats repeating the XPC error on its own.
     private static func unreachableMessage(_ error: any Error) -> String {
         if let blocker = HelperIdentity.registrationBlocker() { return blocker.message }
-        return "The helper is registered but not answering. Use Reinstall Helper to replace the copy "
-            + "launchd is still holding. \(message(for: error))"
+        // swiftlint:disable:next line_length
+        return String(localized: "The helper is registered but not answering. Use Reinstall Helper to replace the copy launchd is still holding. \(message(for: error))", comment: "Error when the helper is enabled in launchd but unreachable over XPC")
     }
 
     private static func message(for error: any Error) -> String {
@@ -411,7 +411,105 @@ final class HelperClient {
            let description = localizedError.errorDescription {
             return description
         }
-        return "Localfox could not contact its privileged helper. Reinstall the helper, then try again."
+        return String(
+            localized: "Localfox could not contact its privileged helper. Reinstall the helper, then try again.",
+            comment: "Fallback error when contacting the privileged helper fails"
+        )
+    }
+}
+
+private enum HelperOperation: Sendable {
+    case checkHelper, replaceOutdatedHelper, updateProxyRoutes, updateServicePort
+    case stopProxy, replaceExpiredCertificate, readCertificate, readProxyLog, readRequestLog
+
+    func helperError(_ message: String) -> String {
+        switch self {
+        case .checkHelper:
+            String(localized: "The helper could not check the helper: \(message)\nCheck the Localfox diagnostics, then try again.")
+        case .replaceOutdatedHelper:
+            // swiftlint:disable:next line_length
+            String(localized: "The helper could not replace the outdated helper: \(message)\nCheck the Localfox diagnostics, then try again.")
+        case .updateProxyRoutes:
+            String(localized: "The helper could not update proxy routes: \(message)\nCheck the Localfox diagnostics, then try again.")
+        case .updateServicePort:
+            String(localized: "The helper could not update the service port: \(message)\nCheck the Localfox diagnostics, then try again.")
+        case .stopProxy:
+            String(localized: "The helper could not stop the HTTPS proxy: \(message)\nCheck the Localfox diagnostics, then try again.")
+        case .replaceExpiredCertificate:
+            // swiftlint:disable:next line_length
+            String(localized: "The helper could not replace the expired Localfox certificate: \(message)\nCheck the Localfox diagnostics, then try again.")
+        case .readCertificate:
+            // swiftlint:disable:next line_length
+            String(localized: "The helper could not read the Localfox certificate: \(message)\nCheck the Localfox diagnostics, then try again.")
+        case .readProxyLog:
+            String(localized: "The helper could not read the proxy log: \(message)\nCheck the Localfox diagnostics, then try again.")
+        case .readRequestLog:
+            String(localized: "The helper could not read the request log: \(message)\nCheck the Localfox diagnostics, then try again.")
+        }
+    }
+
+    var invalidProxyError: String {
+        switch self {
+        case .checkHelper:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not check the helper because the helper returned an invalid connection. Reinstall the helper, then try again.")
+        case .replaceOutdatedHelper:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not replace the outdated helper because the helper returned an invalid connection. Reinstall the helper, then try again.")
+        case .updateProxyRoutes:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not update proxy routes because the helper returned an invalid connection. Reinstall the helper, then try again.")
+        case .updateServicePort:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not update the service port because the helper returned an invalid connection. Reinstall the helper, then try again.")
+        case .stopProxy:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not stop the HTTPS proxy because the helper returned an invalid connection. Reinstall the helper, then try again.")
+        case .replaceExpiredCertificate:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not replace the expired Localfox certificate because the helper returned an invalid connection. Reinstall the helper, then try again.")
+        case .readCertificate:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not read the Localfox certificate because the helper returned an invalid connection. Reinstall the helper, then try again.")
+        case .readProxyLog:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not read the proxy log because the helper returned an invalid connection. Reinstall the helper, then try again.")
+        case .readRequestLog:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not read the request log because the helper returned an invalid connection. Reinstall the helper, then try again.")
+        }
+    }
+
+    func transportError(_ underlying: String) -> String {
+        switch self {
+        case .checkHelper:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not check the helper because the privileged helper stopped responding. Reinstall the helper, then try again. \(underlying)")
+        case .replaceOutdatedHelper:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not replace the outdated helper because the privileged helper stopped responding. Reinstall the helper, then try again. \(underlying)")
+        case .updateProxyRoutes:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not update proxy routes because the privileged helper stopped responding. Reinstall the helper, then try again. \(underlying)")
+        case .updateServicePort:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not update the service port because the privileged helper stopped responding. Reinstall the helper, then try again. \(underlying)")
+        case .stopProxy:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not stop the HTTPS proxy because the privileged helper stopped responding. Reinstall the helper, then try again. \(underlying)")
+        case .replaceExpiredCertificate:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not replace the expired Localfox certificate because the privileged helper stopped responding. Reinstall the helper, then try again. \(underlying)")
+        case .readCertificate:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not read the Localfox certificate because the privileged helper stopped responding. Reinstall the helper, then try again. \(underlying)")
+        case .readProxyLog:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not read the proxy log because the privileged helper stopped responding. Reinstall the helper, then try again. \(underlying)")
+        case .readRequestLog:
+            // swiftlint:disable:next line_length
+            String(localized: "Localfox could not read the request log because the privileged helper stopped responding. Reinstall the helper, then try again. \(underlying)")
+        }
     }
 }
 
@@ -430,22 +528,17 @@ private final class ManagedXPCConnection: @unchecked Sendable {
 }
 
 private enum HelperClientError: LocalizedError {
-    case helper(operation: String, message: String)
-    case invalidProxy(operation: String)
+    case helper(operation: HelperOperation, message: String)
+    case invalidProxy(operation: HelperOperation)
     case request(String)
-    case transport(operation: String, underlying: any Error)
+    case transport(operation: HelperOperation, underlying: any Error)
 
     var errorDescription: String? {
         switch self {
-        case let .helper(operation, message):
-            "The helper could not \(operation): \(message) Check the Localfox diagnostics, then try again."
-        case let .invalidProxy(operation):
-            "Localfox could not \(operation) because the helper returned an invalid connection. Reinstall the helper, then try again."
-        case let .request(message):
-            message
-        case let .transport(operation, underlying):
-            "Localfox could not \(operation) because the privileged helper stopped responding. "
-                + "Reinstall the helper, then try again. \(underlying.localizedDescription)"
+        case let .helper(operation, message): operation.helperError(message)
+        case let .invalidProxy(operation): operation.invalidProxyError
+        case let .request(message): message
+        case let .transport(operation, underlying): operation.transportError(underlying.localizedDescription)
         }
     }
 }
@@ -453,9 +546,9 @@ private enum HelperClientError: LocalizedError {
 private final class OneShotContinuation<Value>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Value, any Error>?
-    private let operation: String
+    private let operation: HelperOperation
 
-    init(_ continuation: CheckedContinuation<Value, any Error>, operation: String) {
+    init(_ continuation: CheckedContinuation<Value, any Error>, operation: HelperOperation) {
         self.continuation = continuation
         self.operation = operation
     }

@@ -47,7 +47,8 @@ extension AppState {
         }
         guard let port = status(of: service).port else { return }
         guard port == fixed else {
-            report("\(service.name) is listening on port \(port). Restart it on the configured port \(fixed) before sharing.")
+            // swiftlint:disable:next line_length
+            report(String(localized: "\(service.name) is listening on port \(String(port)). Restart it on the configured port \(String(fixed)) before sharing.", comment: "Error when starting a named Cloudflare tunnel for a service listening on a different port than configured"))
             return
         }
         await share(service, plan: .named(token: token, hostname: hostname))

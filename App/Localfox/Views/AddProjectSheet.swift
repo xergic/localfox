@@ -81,7 +81,10 @@ struct AddProjectSheet: View {
                 Text("Add a project")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Theme.primaryText)
-                Text(scan?.root.path ?? "Choose a directory to scan")
+                Text(scan?.root.path ?? String(
+                    localized: "Choose a directory to scan",
+                    comment: "Subtitle in Add Project sheet before a directory is selected"
+                ))
                     .font(.lfCaption)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
@@ -135,7 +138,14 @@ struct AddProjectSheet: View {
                         LabelledField(label: "Name", text: $projectName)
                         CardDivider()
                         if scan.usesSubfolders {
-                            LabeledRow(label: "Subfolders", value: "\(scan.candidates.count) runnable", valueFont: .lfDetail)
+                            LabeledRow(
+                                label: "Subfolders",
+                                value: String(
+                                    localized: "\(scan.candidates.count) runnable",
+                                    comment: "Count of runnable subfolder services in Add Project"
+                                ),
+                                valueFont: .lfDetail
+                            )
                         } else {
                             LabeledRow(
                                 label: "Package manager",
@@ -145,13 +155,23 @@ struct AddProjectSheet: View {
                         }
                         if scan.isWorkspace {
                             CardDivider()
-                            LabeledRow(label: "Workspace", value: "Yes, \(scan.candidates.count) runnable packages", valueFont: .lfDetail)
+                            LabeledRow(
+                                label: "Workspace",
+                                value: String(
+                                    localized: "Yes, \(scan.candidates.count) runnable packages",
+                                    comment: "Workspace summary in Add Project showing how many packages have a dev script"
+                                ),
+                                valueFont: .lfDetail
+                            )
                         }
                     }
                 }
 
                 if scan.candidates.isEmpty {
-                    ErrorBanner(message: scan.warnings.first ?? "Nothing runnable was found here.")
+                    ErrorBanner(message: scan.warnings.first ?? String(
+                        localized: "Nothing runnable was found here.",
+                        comment: "Fallback warning in Add Project when no runnable services are detected"
+                    ))
                 }
 
                 ForEach($candidates) { $candidate in
@@ -184,7 +204,7 @@ struct AddProjectSheet: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Scan"
+        panel.prompt = String(localized: "Scan", comment: "Open panel confirm button when picking a project directory")
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         scan = nil
@@ -200,7 +220,10 @@ struct AddProjectSheet: View {
                 await MainActor.run { adopt(result) }
             } catch {
                 await MainActor.run {
-                    scanError = "Could not scan \(url.lastPathComponent). \(error.localizedDescription)"
+                    scanError = String(
+                        localized: "Could not scan \(url.lastPathComponent). \(error.localizedDescription)",
+                        comment: "Error shown in Add Project when scanning a directory fails"
+                    )
                     isScanning = false
                 }
             }
@@ -253,10 +276,18 @@ struct AddProjectSheet: View {
     private func clash(for candidate: EditableService) -> String? {
         guard candidate.isSelected, let domain = LocalDomain(candidate.domain) else { return nil }
         if let existing = state.domainOwner(of: domain, excluding: []) {
-            return "Already used by \(existing.name)"
+            return String(
+                localized: "Already used by \(existing.name)",
+                comment: "Inline validation error when a .localhost domain is already used by another service"
+            )
         }
         let duplicates = selected.filter { $0.domain.lowercased() == candidate.domain.lowercased() }
-        return duplicates.count > 1 ? "Used twice in this project" : nil
+        return duplicates.count > 1
+            ? String(
+                localized: "Used twice in this project",
+                comment: "Inline validation error when two services in the same project share a domain"
+            )
+            : nil
     }
 
     private func save() {
@@ -330,6 +361,11 @@ private struct ServiceEditor: View {
     private var fieldError: String? {
         if let clash { return clash }
         guard candidate.isSelected, !candidate.domain.isEmpty else { return nil }
-        return LocalDomain(candidate.domain) == nil ? "Must be a valid .localhost name" : nil
+        return LocalDomain(candidate.domain) == nil
+            ? String(
+                localized: "Must be a valid .localhost name",
+                comment: "Inline validation error when a domain is not a valid .localhost hostname"
+            )
+            : nil
     }
 }

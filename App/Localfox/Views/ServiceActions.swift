@@ -6,13 +6,12 @@ import SwiftUI
 /// Command-K palette both read this list, so neither can offer what the other
 /// would refuse.
 struct ServiceAction: Identifiable {
+    let id: String
     let title: String
     let symbol: String
     var shortcut: String?
     var isDestructive = false
     let perform: @MainActor () -> Void
-
-    var id: String { title }
 }
 
 @MainActor
@@ -25,14 +24,28 @@ extension AppState {
     private func lifecycleActions(for service: Service) -> [ServiceAction] {
         let status = status(of: service)
         if status.canStart {
-            return [ServiceAction(title: "Start", symbol: "play.fill") { Task { await self.start(service) } }]
+            return [ServiceAction(
+                id: "start",
+                title: String(localized: "Start", comment: "Service action to start a stopped service"),
+                symbol: "play.fill"
+            ) { Task { await self.start(service) } }]
         }
         guard status.canStop else { return [] }
-        var actions = [ServiceAction(title: "Stop", symbol: "stop.fill", shortcut: "⌘⌫", isDestructive: true) {
+        var actions = [ServiceAction(
+            id: "stop",
+            title: String(localized: "Stop", comment: "Service action to stop a running service"),
+            symbol: "stop.fill",
+            shortcut: "⌘⌫",
+            isDestructive: true
+        ) {
             Task { await self.stop(service) }
         }]
         if status.isActive, !isAdopted(service) {
-            actions.append(ServiceAction(title: "Restart", symbol: "arrow.clockwise") {
+            actions.append(ServiceAction(
+                id: "restart",
+                title: String(localized: "Restart", comment: "Action to restart a service"),
+                symbol: "arrow.clockwise"
+            ) {
                 Task { await self.restart(service) }
             })
         }
@@ -42,19 +55,37 @@ extension AppState {
     private func addressActions(for service: Service) -> [ServiceAction] {
         var actions: [ServiceAction] = []
         if let url = url(for: service) {
-            actions.append(ServiceAction(title: "Open in Browser", symbol: "arrow.up.right.square", shortcut: "↩") {
+            actions.append(ServiceAction(
+                id: "open-browser",
+                title: String(localized: "Open in Browser", comment: "Service action to open the service URL in the default browser"),
+                symbol: "arrow.up.right.square",
+                shortcut: "↩"
+            ) {
                 NSWorkspace.shared.open(url)
             })
         }
         if let url = service.url {
-            actions.append(ServiceAction(title: "Copy URL", symbol: "doc.on.doc") { Pasteboard.copy(url.absoluteString) })
+            actions.append(ServiceAction(
+                id: "copy-url",
+                title: String(localized: "Copy URL", comment: "Service action to copy the service URL"),
+                symbol: "doc.on.doc"
+            ) { Pasteboard.copy(url.absoluteString) })
         }
         actions += shareActions(for: service)
         if let directory = service.directory {
-            actions.append(ServiceAction(title: "Reveal in Finder", symbol: "folder", shortcut: "⌘R") {
+            actions.append(ServiceAction(
+                id: "reveal-finder",
+                title: String(localized: "Reveal in Finder", comment: "Service action to show the service folder in Finder"),
+                symbol: "folder",
+                shortcut: "⌘R"
+            ) {
                 NSWorkspace.shared.activateFileViewerSelecting([directory])
             })
-            actions.append(ServiceAction(title: "Open in Terminal", symbol: "terminal") {
+            actions.append(ServiceAction(
+                id: "open-terminal",
+                title: String(localized: "Open in Terminal", comment: "Service action to open the service folder in Terminal"),
+                symbol: "terminal"
+            ) {
                 // `open -a` rather than AppleScript, which would need the automation
                 // entitlement and a TCC prompt for a one-line action.
                 NSWorkspace.shared.open(
@@ -71,16 +102,31 @@ extension AppState {
         guard service.kind == .command, !isAdopted(service), status(of: service).isRunning else { return [] }
         if let url = publicURL(for: service) {
             return [
-                ServiceAction(title: "Copy Public URL", symbol: "link") { Pasteboard.copy(url.absoluteString) },
-                ServiceAction(title: "Stop Sharing", symbol: "antenna.radiowaves.left.and.right.slash") {
+                ServiceAction(
+                    id: "copy-public-url",
+                    title: String(localized: "Copy Public URL", comment: "Service action to copy the active public tunnel URL"),
+                    symbol: "link"
+                ) { Pasteboard.copy(url.absoluteString) },
+                ServiceAction(
+                    id: "stop-sharing",
+                    title: String(localized: "Stop Sharing", comment: "Service action to close the active public tunnel"),
+                    symbol: "antenna.radiowaves.left.and.right.slash"
+                ) {
                     Task { await self.unshare(service) }
                 },
             ]
         }
         guard !tunnel(of: service).isTransitioning else { return [] }
         return shareModes(for: service).map { mode in
-            let title = mode == .quick ? "Share Publicly…" : "Share with \(mode.title)…"
-            return ServiceAction(title: title, symbol: "antenna.radiowaves.left.and.right") {
+            let (id, title): (String, String) = switch mode {
+            case .quick:
+                ("share-quick", String(localized: "Share Publicly…", comment: "Service action to open a Cloudflare quick tunnel"))
+            case .named:
+                ("share-named", String(localized: "Share with Named Tunnel…", comment: "Service action to open a named Cloudflare tunnel"))
+            case .ssh:
+                ("share-ssh", String(localized: "Share with SSH Tunnel…", comment: "Service action to open an SSH reverse tunnel"))
+            }
+            return ServiceAction(id: id, title: title, symbol: "antenna.radiowaves.left.and.right") {
                 self.requestShare(service, mode: mode)
             }
         }
@@ -102,11 +148,17 @@ extension AppState {
         if preferences.warnsBeforeSharing {
             NSApp.activate()
             let alert = NSAlert()
-            alert.messageText = "Share \(service.name) on the public internet?"
+            alert.messageText = String(
+                localized: "Share \(service.name) on the public internet?",
+                comment: "Confirmation alert title before opening a public tunnel"
+            )
             alert.informativeText = SharingWarning.exposure(mode)
             alert.alertStyle = .warning
-            alert.addButton(withTitle: "Share Publicly").hasDestructiveAction = true
-            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: String(
+                localized: "Share Publicly",
+                comment: "Destructive confirmation button to open a public tunnel"
+            )).hasDestructiveAction = true
+            alert.addButton(withTitle: String(localized: "Cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         Task {

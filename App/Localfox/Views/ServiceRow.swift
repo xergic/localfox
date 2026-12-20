@@ -233,7 +233,10 @@ private struct RowStatus: View {
                             .foregroundStyle(isSelected ? Theme.onAccent : entry.statusClass.tint)
                     }
                 }
-                .help(entry.map(ResponseText.detail) ?? "Running on port \(port)")
+                .help(entry.map(ResponseText.detail) ?? String(
+                    localized: "Running on port \(String(port))",
+                    comment: "Tooltip on a running service port when no request has been recorded yet"
+                ))
             } else {
                 HStack(spacing: 4) {
                     if let symbol = status.symbol {
@@ -281,9 +284,14 @@ struct ShareBadge: View {
     private var label: String? {
         switch tunnel {
         case .off: nil
-        case .starting: "Sharing"
-        case .live: "Shared"
-        case .failed: "Share failed"
+        case .starting:
+            String(
+                localized: "share.badge.sharing",
+                defaultValue: "Sharing",
+                comment: "Badge label on a service row while a public tunnel is opening (in-progress state)"
+            )
+        case .live: String(localized: "Shared", comment: "Badge label when a public tunnel is active")
+        case .failed: String(localized: "Share failed", comment: "Badge label when opening a public tunnel failed")
         }
     }
 
@@ -299,10 +307,14 @@ struct ShareBadge: View {
 
     private var help: String {
         switch tunnel {
-        case .off: "Not shared"
-        case .starting: "Opening a public tunnel…"
-        case let .live(url): "Shared publicly at \(url.absoluteString)"
-        case let .failed(message): "Sharing failed. \(message)"
+        case .off:
+            String(localized: "Not shared", comment: "Tooltip when a service has no active public tunnel")
+        case .starting:
+            String(localized: "Opening a public tunnel…", comment: "Tooltip while opening a public tunnel")
+        case let .live(url):
+            String(localized: "Shared publicly at \(url.absoluteString)", comment: "Tooltip showing the active public tunnel URL")
+        case let .failed(message):
+            String(localized: "Sharing failed. \(message)", comment: "Tooltip when opening a public tunnel failed")
         }
     }
 }

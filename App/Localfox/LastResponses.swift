@@ -56,7 +56,8 @@ enum ResponseText {
     }
 
     static func detail(_ entry: AccessLogEntry) -> String {
-        "Last request: \(entry.method) \(entry.uri) · \(entry.status) · \(entry.milliseconds) ms · "
-            + entry.timestamp.formatted(.relative(presentation: .named))
+        let relative = entry.timestamp.formatted(.relative(presentation: .named))
+        // swiftlint:disable:next line_length
+        return String(localized: "Last request: \(entry.method) \(entry.uri) · \(String(entry.status)) · \(entry.milliseconds) ms · \(relative)", comment: "Tooltip on a running service status showing its last HTTP request: method, URI, status code, duration in ms, and relative time")
     }
 }

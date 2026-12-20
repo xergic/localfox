@@ -9,7 +9,12 @@ enum TrustEvaluator {
     }
 
     static func parsePEM(_ pem: Data) throws -> ParsedCertificate {
-        let certificate = try CaddyAuthorityStorage.parsePEM(pem)
+        let certificate: SecCertificate
+        do {
+            certificate = try CaddyAuthorityStorage.parsePEM(pem)
+        } catch {
+            throw TrustEvaluatorError.invalidPEM
+        }
         return ParsedCertificate(der: SecCertificateCopyData(certificate) as Data, certificate: certificate)
     }
 
@@ -143,6 +148,7 @@ private enum TrustEvaluatorError: LocalizedError {
     case certificateValues(CFError?)
     case createTrust(OSStatus)
     case invalidKeychainResult
+    case invalidPEM
     case keychain(OSStatus)
     case missingCommonName
     case missingValidity
@@ -150,15 +156,35 @@ private enum TrustEvaluatorError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .certificateValues:
-            "macOS could not read the Localfox certificate. Regenerate the certificate, then try again."
+            String(
+                localized: "macOS could not read the Localfox certificate. Regenerate the certificate, then try again.",
+                comment: "Error when reading X.509 properties from the Localfox root certificate fails"
+            )
         case .createTrust:
-            "macOS could not create a certificate trust check. Reinstall the Localfox certificate, then try again."
+            String(
+                localized: "macOS could not create a certificate trust check. Reinstall the Localfox certificate, then try again.",
+                comment: "Error when creating a SecTrust evaluation object fails"
+            )
         case .invalidKeychainResult:
-            "macOS returned an unexpected certificate list. Reopen Localfox, then try again."
+            String(
+                localized: "macOS returned an unexpected certificate list. Reopen Localfox, then try again.",
+                comment: "Error when a keychain certificate lookup returns an unexpected type"
+            )
+        case .invalidPEM:
+            String(
+                localized: "The Localfox authority does not contain a valid X.509 certificate.",
+                comment: "Error when the exported root CA PEM data cannot be parsed as an X.509 certificate"
+            )
         case .keychain:
-            "Localfox could not read certificates from the keychain. Unlock the keychain, then try again."
+            String(
+                localized: "Localfox could not read certificates from the keychain. Unlock the keychain, then try again.",
+                comment: "Error when querying certificates from the macOS keychain fails"
+            )
         case .missingCommonName, .missingValidity:
-            "The Localfox certificate is missing required identity information. Regenerate it, then try again."
+            String(
+                localized: "The Localfox certificate is missing required identity information. Regenerate it, then try again.",
+                comment: "Error when the root CA certificate is missing its common name or validity dates"
+            )
         }
     }
 }

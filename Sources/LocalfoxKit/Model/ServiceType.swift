@@ -173,7 +173,7 @@ public enum ServiceType: String, CaseIterable, Codable, Sendable {
         case .ollama: "Ollama"
         case .pocketbase: "PocketBase"
         case .prismaStudio: "Prisma Studio"
-        case .unknown: "Local Process"
+        case .unknown: String(localized: "Local Process", comment: "Fallback display name for an unrecognized service framework")
         }
     }
 
