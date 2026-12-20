@@ -49,6 +49,14 @@ public enum ShellEnvironmentError: Error, Equatable, Sendable, LocalizedError {
 
 /// Probes the login shell once and caches the answer.
 public struct ShellEnvironmentResolver: Sendable {
+    // A login shell can inherit the agent that launched Localfox. Replaying that
+    // session makes unrelated services look like children of a dead agent.
+    private static let agentSessionKeys: Set<String> = [
+        "CODEX_THREAD_ID", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID",
+        "GROK_AGENT", "GROK_SESSION_ID", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID",
+        "OPENCODE", "OPENCODE_SESSION_ID", "GEMINI_CLI", "CURSOR_AGENT",
+    ]
+
     /// Framed because an interactive shell prints message-of-the-day banners,
     /// powerlevel10k instant-prompt output and job-control warnings, none of
     /// which are environment.
@@ -95,6 +103,7 @@ public struct ShellEnvironmentResolver: Sendable {
     public func cached() -> ShellEnvironment? {
         guard let data = try? Data(contentsOf: cacheURL),
               let stored = try? JSONDecoder().decode(ShellEnvironment.self, from: data),
+              Self.agentSessionKeys.isDisjoint(with: stored.variables.keys),
               stored.rcSignature == Self.rcSignature()
         else { return nil }
         return stored
@@ -226,7 +235,7 @@ public struct ShellEnvironmentResolver: Sendable {
         for entry in body.split(separator: "\0", omittingEmptySubsequences: true) {
             guard let split = entry.firstIndex(of: "=") else { continue }
             let name = String(entry[entry.startIndex..<split])
-            guard !name.isEmpty else { continue }
+            guard !name.isEmpty, !agentSessionKeys.contains(name) else { continue }
             variables[name] = String(entry[entry.index(after: split)...])
         }
         return variables

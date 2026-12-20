@@ -18,6 +18,15 @@ struct ShellEnvironmentParsingTests {
         #expect(parsed["HOME"] == "/Users/me")
     }
 
+    @Test("toolchain settings survive without the launching agent's session")
+    func dropsAgentSession() throws {
+        let parsed = try ShellEnvironmentResolver.parse(framed([
+            "CODEX_THREAD_ID=old-session", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=old", "CLAUDE_PID=42",
+            "CODEX_HOME=/tools/codex", "PNPM_HOME=/tools/pnpm",
+        ]))
+        #expect(parsed == ["CODEX_HOME": "/tools/codex", "PNPM_HOME": "/tools/pnpm"])
+    }
+
     /// An interactive shell prints a message of the day, powerlevel10k's
     /// instant prompt and job-control warnings. None of it is environment.
     @Test("noise outside the sentinels is discarded")
@@ -132,6 +141,19 @@ struct ShellEnvironmentProbeTests {
         #expect(resolved.pathEntries.count > 4)
         #expect(resolved.shell.hasPrefix("/"))
         #expect(resolved.pathEntries.allSatisfy { $0.hasPrefix("/") })
+    }
+
+    @Test("a cached agent session forces a fresh shell probe")
+    func rejectsCachedAgentSession() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("localfox-tests-\(UUID().uuidString)/shell-env.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let resolver = ShellEnvironmentResolver(cacheURL: url)
+        try resolver.store(ShellEnvironment(
+            shell: "/bin/zsh", path: "/bin", variables: ["CODEX_THREAD_ID": "old-session"],
+            capturedAt: .now, rcSignature: ShellEnvironmentResolver.rcSignature()
+        ))
+        #expect(resolver.cached() == nil)
     }
 
     @Test("the cache round-trips through disk")
